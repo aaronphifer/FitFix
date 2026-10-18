@@ -1,0 +1,17 @@
+FitFix
+Copyright (C) 2026 Aaron Phifer
+SPDX-License-Identifier: AGPL-3.0-only
+
+FitFix is free software: you can redistribute it and/or modify it under
+the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, version 3 of the License.
+
+FitFix is distributed in the hope that it will be useful, but WITHOUT
+ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or
+FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public
+License for more details.
+
+The full license accompanies this software in LICENSE and in the
+single-file plugin. Source: https://github.com/aaronphifer/FitFix
+
+Third-party dependencies retain their own licenses; see ACKNOWLEDGMENTS.md.

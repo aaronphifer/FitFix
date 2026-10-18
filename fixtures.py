@@ -1,0 +1,114 @@
+# Copyright (C) 2026 Aaron Phifer
+# SPDX-License-Identifier: AGPL-3.0-only
+import numpy as np
+
+
+def bracket(hole=6., width=24., height=8., segments=64, pocket=False, floor=None):
+    """Closed test part: square plate, one through hole or flat-bottom pocket."""
+    angles = np.arange(segments)*2*np.pi/segments
+    directions = np.c_[np.cos(angles),np.sin(angles)]
+    inner = directions*hole/2
+    outer = directions*(width/2/np.max(np.abs(directions),axis=1))[:,None]
+    # rings: outer bottom, outer top, inner bottom, inner top
+    bottom = (height/2 if floor is None else float(floor)) if pocket else 0.
+    v = np.vstack([np.c_[outer,np.zeros(segments)], np.c_[outer,np.full(segments,height)],
+                   np.c_[inner,np.full(segments,bottom)], np.c_[inner,np.full(segments,height)]])
+    faces=[]
+    def quad(a,b,c,d):faces.extend([[a,b,c],[a,c,d]])
+    for i in range(segments):
+        j=(i+1)%segments
+        quad(i,j,segments+j,segments+i)
+        quad(segments+i,segments+j,3*segments+j,3*segments+i)
+        quad(2*segments+i,3*segments+i,3*segments+j,2*segments+j)
+        if not pocket:quad(i,2*segments+i,2*segments+j,j)
+    if pocket:
+        v=np.vstack([v,[0,0,0],[0,0,bottom]])
+        for i in range(segments):
+            j=(i+1)%segments
+            faces.extend([[4*segments,j,i],[4*segments+1,2*segments+i,2*segments+j]])
+    return v,np.array(faces,dtype=np.int64)
+
+
+def counterbore(pocket=10., screw=4., width=24., height=8., floor=5., segments=48):
+    """Flat magnet pocket with a smaller through hole in the floor.
+
+    The floor is a ring. Its inner rim is the top of the screw hole, so moving
+    the floor axially keeps the screw diameter and changes the screw length.
+    """
+    v, f = bracket(hole=pocket, width=width, height=height, segments=segments,
+                   pocket=True, floor=floor)
+    centers = (4*segments, 4*segments+1)
+    f = f[~np.any(np.isin(f, centers), axis=1)]
+    v = v[:4*segments]
+    angles = np.arange(segments)*2*np.pi/segments
+    ring = np.c_[np.cos(angles), np.sin(angles)]*(screw/2)
+    screw_top = len(v)
+    screw_bot = screw_top+segments
+    v = np.vstack([v, np.c_[ring, np.full(segments, floor)], np.c_[ring, np.zeros(segments)]])
+    faces = f.tolist()
+
+    def quad(a, b, c, d):
+        faces.extend([[a, b, c], [a, c, d]])
+
+    floor_ring = 2*segments
+    for i in range(segments):
+        j = (i+1)%segments
+        quad(screw_bot+i, screw_top+i, screw_top+j, screw_bot+j)
+        quad(floor_ring+i, floor_ring+j, screw_top+j, screw_top+i)
+        quad(screw_bot+i, screw_bot+j, j, i)
+    return v, np.array(faces, dtype=np.int64)
+
+
+def magnet_plate():
+    """One plate with a through hole and three flat magnet pockets.
+
+    Cells are welded on their touching side faces. Depths are measured from
+    the top face: 6×2.0 mm, 6×3.2 mm, and 8×2.6 mm. The through hole is 5 mm.
+    The plate is 6 mm thick, so the shallow pockets have material under them.
+    """
+    height = 6.
+    cell = 20.
+    specs = [
+        (-30., 5., None),
+        (-10., 6., 2.0),
+        (10., 6., 3.2),
+        (30., 8., 2.6),
+    ]
+    vertices = []
+    triangles = []
+    joins = (-20., 0., 20.)
+    for x, diameter, depth in specs:
+        pocket = depth is not None
+        v, f = bracket(hole=diameter, width=cell, height=height, segments=48,
+                       pocket=pocket, floor=None if not pocket else height-depth)
+        v = np.round(v.copy(), 10)
+        v[:, 0] += x
+        on_join = np.zeros(len(f), dtype=bool)
+        for plane in joins:
+            on_join |= np.all(np.abs(v[f, 0]-plane) < 1e-8, axis=1)
+        offset = sum(len(part) for part in vertices)
+        triangles.append(f[~on_join]+offset)
+        vertices.append(v)
+    return np.vstack(vertices), np.vstack(triangles)
+
+
+def two_faces():
+    """Two pockets that open on different faces.
+
+    The first opens upward. The second is turned so its opening faces +X,
+    and it sits clear of the first. Both are closed solids in one mesh.
+    """
+    top_v, top_f = bracket(hole=6., width=20., height=12., segments=32, pocket=True, floor=8.)
+    side_v, side_f = bracket(hole=6., width=20., height=8., segments=32, pocket=True, floor=4.)
+    moved = np.c_[side_v[:, 2]+40., side_v[:, 0], side_v[:, 1]]
+    return np.vstack([top_v, moved]), np.vstack([top_f, side_f+len(top_v)])
+
+
+def two_holes():
+    """Two adjacent fixture plates joined into one closed, two-hole mesh."""
+    v,f=bracket();vertices=[];triangles=[]
+    for side in [-1,1]:
+        shifted=v.copy();shifted[:,0]+=side*12;shifted=np.round(shifted,10)
+        keep=~np.all(np.abs(shifted[f,0])<1e-9,axis=1)
+        triangles.append(f[keep]+len(v)*len(vertices));vertices.append(shifted)
+    return np.vstack(vertices),np.vstack(triangles)
