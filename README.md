@@ -6,6 +6,8 @@ Resize straight circular holes and flat-bottom pockets inside OrcaSlicer, inspec
 
 **Author:** Aaron Phifer. **Release:** 0.3.2 public beta. **Target:** OrcaSlicer 2.5.0-alpha, build `3880f2c5`, with the Python plugin system.
 
+[Subscribe on the Orca Plugin Hub](https://cloud.orcaslicer.com/p/496ca816cf1f) · [Download the beta](https://github.com/aaronphifer/FitFix/releases/tag/v0.3.2) · [Report a bug](https://github.com/aaronphifer/FitFix/issues)
+
 ![Actual test-fixture geometry before and after a pocket resize](assets/fitfix-comparison.png)
 
 These illustrations show generated test geometry, not OrcaSlicer screenshots or a physical fit test. See the [demonstration guide](docs/DEMO.md) for sample files and a repeatable walkthrough.
@@ -38,7 +40,7 @@ The `_any.py` filename means the file contains platform-neutral Python. The test
 
 ### Plugin Hub
 
-Once the listing is published, subscribe through the Hub and use the same Orca Cloud account in OrcaSlicer. Open **File → Plugins**, click **Refresh**, and activate FitFix.
+Subscribe through [FitFix's Hub listing](https://cloud.orcaslicer.com/p/496ca816cf1f) and use the same Orca Cloud account in OrcaSlicer. Open **File → Plugins**, click **Refresh**, and activate FitFix. If you previously installed a local copy, read the [settings migration guide](docs/UPDATING.md) before switching identities.
 
 ### Manual installation
 

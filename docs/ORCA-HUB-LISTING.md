@@ -1,6 +1,8 @@
 # Orca Plugin Hub listing draft
 
-License: AGPL-3.0-only, copyright 2026 Aaron Phifer. Hub publication is pending Orca Cloud sign-in. Verify repository links when publishing.
+Published October 18, 2026: https://cloud.orcaslicer.com/p/496ca816cf1f
+
+License: AGPL-3.0-only, copyright 2026 Aaron Phifer. Hub listing ID: `4887c1c7-4a8b-4028-92f1-ea03da093b63`. The public page shows version 0.3.2 and Script type. GitHub trusted publishing is prepared but not connected or enabled; future Hub uploads can be made manually on this same listing.
 
 | Field | Value |
 | --- | --- |
