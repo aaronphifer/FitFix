@@ -18,7 +18,7 @@ header='''# /// script
 #
 # [tool.orcaslicer.plugin]
 # name = "FitFix"
-# description = "Select circular holes in a local 3D view, inspect the actual corrected mesh, and save a separate copy."
+# description = "Resize holes and pockets so magnets, heat-set inserts, nuts and screws fit. Print fit tests and send corrected copies to the plate."
 # author = "Aaron Phifer"
 # version = "@@FITFIX_VERSION@@"
 # ///

@@ -35,7 +35,8 @@ def view_mesh_payload(mesh, snapshot, features):
         else:
             face = None
         openings.append({'ends': [p.tolist() for p in points],
-                         'radius': feature['radius'] * snapshot['scale'],
+                         # Rim overlay: across the flats for a faceted hole, so it hugs the walls.
+                         'radius': feature.get('fit_radius', feature['radius']) * snapshot['scale'],
                          'through': floor_end is None, 'face': face})
     return {'vertices': packed_array(vertices - origin, '<f4'),
             'faces': packed_array(faces, '<u4'),

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.4.0 — Redesign, more holes, fit tests in the flow
+
+- **FitFix tab** next to Prepare and Preview, with its own icon, and a one-time "FitFix is ready" notification. File → Plugins still works.
+- **Redesigned panel:** fixed 3D view with numbered hole badges, part picker with hole counts and sent status, and a short guided flow: hole → hardware → new size → send.
+- **More holes found:** coarse polygon holes from 5 sides up (OpenSCAD defaults, low-resolution exports). 0.3.2 needed 16+ sides.
+- **Measured where hardware fits:** sizes are across the flats. Fixes 16–32-sided holes coming out up to about 0.1 mm tight. Walls with 45+ facets count as round.
+- **Nuts and screws:** M2–M6 nut presets (across flats, fit 6-sided pockets) and M2–M6 screw clearance holes (ISO 273 normal fit by default; screws keep the hole's depth). Suggestions follow the hole type.
+- **Fit-test coupons in the main flow:** make, send and score a test from the hole you are fitting. Nut tests use hex pockets. The winning clearance updates planned holes immediately.
+- **Fit profiles fill in from OrcaSlicer's selected printer, filament and nozzle,** and a matching saved profile loads automatically.
+- **Several holes, different sizes, one copy,** listed under Changes in this copy; the check runs automatically. Matching pockets must now also share a depth.
+- **Skipped openings are explained** (chamfered or countersunk edges, partial circles, messy rims).
+- **Linux Send fixed for OrcaSlicer 2.5.x:** a built-in D-Bus client replaces `dbus-send`, whose per-file command lines could never stay approved under OrcaSlicer's plugin permissions. One socket approval now covers every send.
+- Avoids stray permission prompts from numpy writing cache files on a background thread.
+
 ## 0.3.2 — Initial public beta
 
 - Circular bore diameter and flat-bottom pocket diameter/depth editing.
