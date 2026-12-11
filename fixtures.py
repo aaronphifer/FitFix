@@ -29,6 +29,30 @@ def bracket(hole=6., width=24., height=8., segments=64, pocket=False, floor=None
     return v,np.array(faces,dtype=np.int64)
 
 
+def chamfered(hole=6., chamfer=1., width=24., height=8., segments=48):
+    """Through hole whose top edge is a 45-degree chamfer (a countersink-like bevel)."""
+    angles = np.arange(segments)*2*np.pi/segments
+    directions = np.c_[np.cos(angles),np.sin(angles)]
+    outer = directions*(width/2/np.max(np.abs(directions),axis=1))[:,None]
+    inner = directions*hole/2
+    mouth = directions*(hole/2+chamfer)
+    n = segments
+    # rings: outer bottom, outer top, inner bottom, inner at chamfer start, chamfer mouth (top)
+    v = np.vstack([np.c_[outer,np.zeros(n)], np.c_[outer,np.full(n,height)],
+                   np.c_[inner,np.zeros(n)], np.c_[inner,np.full(n,height-chamfer)],
+                   np.c_[mouth,np.full(n,height)]])
+    faces=[]
+    def quad(a,b,c,d):faces.extend([[a,b,c],[a,c,d]])
+    for i in range(n):
+        j=(i+1)%n
+        quad(i,j,n+j,n+i)                      # outer side
+        quad(n+i,n+j,4*n+j,4*n+i)              # top face, outer edge to chamfer mouth
+        quad(3*n+i,4*n+i,4*n+j,3*n+j)          # chamfer cone
+        quad(2*n+i,3*n+i,3*n+j,2*n+j)          # straight bore wall
+        quad(i,2*n+i,2*n+j,j)                  # bottom face
+    return v,np.array(faces,dtype=np.int64)
+
+
 def counterbore(pocket=10., screw=4., width=24., height=8., floor=5., segments=48):
     """Flat magnet pocket with a smaller through hole in the floor.
 
