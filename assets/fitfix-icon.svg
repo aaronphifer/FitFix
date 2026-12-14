@@ -1,1 +1,108 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024"><rect width="1024" height="1024" rx="220" fill="#121d2b"/><path d="M205 315h614v420H205z" fill="#168b7e"/><rect x="205" y="250" width="614" height="420" rx="90" fill="#45d6b8"/><ellipse cx="512" cy="460" rx="156" ry="137" fill="#121d2b"/><path d="M205 710h614" stroke="#49c9ae" stroke-width="18" stroke-linecap="round"/><path d="M280 460h85m294 0h85" stroke="#ffbc77" stroke-width="24" stroke-linecap="round"/><path d="m357 426 38 34-38 34M667 426l-38 34 38 34" stroke="#ffbc77" stroke-width="24" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#5b4bff"/>
+      <stop offset="1" stop-color="#2a1a9e"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.42" r="0.55">
+      <stop offset="0" stop-color="#8f86ff" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#8f86ff" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#7a4b0c"/>
+      <stop offset="0.22" stop-color="#d99a2b"/>
+      <stop offset="0.42" stop-color="#ffe7a3"/>
+      <stop offset="0.62" stop-color="#e3a937"/>
+      <stop offset="1" stop-color="#6e420a"/>
+    </linearGradient>
+    <linearGradient id="brassTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff0c2"/>
+      <stop offset="1" stop-color="#d9982a"/>
+    </linearGradient>
+    <linearGradient id="hole" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0d6e5b"/>
+      <stop offset="1" stop-color="#07332b"/>
+    </linearGradient>
+    <clipPath id="holeClip">
+      <ellipse cx="512" cy="603" rx="104" ry="60"/>
+    </clipPath>
+    <clipPath id="bodyClip">
+      <path d="M424 360 L600 360 L600 520 A88 51 0 0 1 424 520 Z"/>
+    </clipPath>
+    <clipPath id="leftFace">
+      <path d="M212 603 L512 776 L512 906 L212 733 Z"/>
+    </clipPath>
+    <clipPath id="rightFace">
+      <path d="M512 776 L812 603 L812 733 L512 906 Z"/>
+    </clipPath>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="22"/>
+    </filter>
+  </defs>
+
+  <!-- background tile -->
+  <rect width="1024" height="1024" fill="url(#bg)"/>
+  <rect width="1024" height="1024" fill="url(#glow)"/>
+
+  <!-- ground shadow -->
+  <ellipse cx="512" cy="905" rx="330" ry="70" fill="#120a52" opacity="0.55" filter="url(#soft)"/>
+
+  <!-- printed block: side faces -->
+  <path d="M212 603 L512 776 L512 906 L212 733 Z" fill="#1fae90"/>
+  <path d="M512 776 L812 603 L812 733 L512 906 Z" fill="#14876f"/>
+  <!-- layer lines -->
+  <g clip-path="url(#leftFace)" stroke="#0b5e4d" stroke-opacity="0.35" stroke-width="4">
+    <path d="M212 621 L512 794 M212 639 L512 812 M212 657 L512 830 M212 675 L512 848 M212 693 L512 866 M212 711 L512 884 M212 729 L512 902"/>
+  </g>
+  <g clip-path="url(#rightFace)" stroke="#063f34" stroke-opacity="0.35" stroke-width="4">
+    <path d="M512 794 L812 621 M512 812 L812 639 M512 830 L812 657 M512 848 L812 675 M512 866 L812 693 M512 884 L812 711 M512 902 L812 729"/>
+  </g>
+  <!-- top face -->
+  <path d="M512 430 L812 603 L512 776 L212 603 Z" fill="#5ff0cc"/>
+  <path d="M512 430 L812 603 L512 776 L212 603 Z" fill="none" stroke="#b6fff0" stroke-opacity="0.5" stroke-width="5" stroke-linejoin="round"/>
+
+  <!-- hole -->
+  <ellipse cx="512" cy="603" rx="104" ry="60" fill="url(#hole)"/>
+  <g clip-path="url(#holeClip)">
+    <ellipse cx="512" cy="663" rx="104" ry="60" fill="#04221c"/>
+  </g>
+  <ellipse cx="512" cy="603" rx="104" ry="60" fill="none" stroke="#2bc9a6" stroke-width="5"/>
+
+  <!-- dashed target ring: where the insert lands -->
+  <ellipse cx="512" cy="603" rx="128" ry="74" fill="none" stroke="#ffffff" stroke-opacity="0.9" stroke-width="7" stroke-dasharray="20 16" stroke-linecap="round"/>
+
+  <!-- motion ticks -->
+  <g transform="translate(0,-60)" stroke="#ffffff" stroke-opacity="0.75" stroke-width="12" stroke-linecap="round">
+    <path d="M372 250 L372 330"/>
+    <path d="M652 250 L652 330"/>
+    <path d="M330 300 L330 350"/>
+    <path d="M694 300 L694 350"/>
+  </g>
+
+  <!-- brass heat-set insert -->
+  <g transform="translate(0,-48)">
+    <path d="M424 360 L600 360 L600 520 A88 51 0 0 1 424 520 Z" fill="url(#brass)"/>
+    <!-- knurl bands -->
+    <g clip-path="url(#bodyClip)" stroke="#5a3606" stroke-opacity="0.45" stroke-width="7">
+      <path d="M380 390 L470 470 M410 390 L500 470 M440 390 L530 470 M470 390 L560 470 M500 390 L590 470 M530 390 L620 470 M560 390 L650 470"/>
+      <path d="M380 470 L470 390 M410 470 L500 390 M440 470 L530 390 M470 470 L560 390 M500 470 L590 390 M530 470 L620 390 M560 470 L650 390"/>
+      <path d="M380 485 L470 565 M410 485 L500 565 M440 485 L530 565 M470 485 L560 565 M500 485 L590 565 M530 485 L620 565 M560 485 L650 565"/>
+      <path d="M380 565 L470 485 M410 565 L500 485 M440 565 L530 485 M470 565 L560 485 M500 565 L590 485 M530 565 L620 485 M560 565 L650 485"/>
+    </g>
+    <!-- smooth groove between knurl bands -->
+    <path clip-path="url(#bodyClip)" d="M424 474 A88 51 0 0 0 600 474" fill="none" stroke="#8a5810" stroke-width="10"/>
+    <!-- top face with bore -->
+    <ellipse cx="512" cy="360" rx="88" ry="51" fill="url(#brassTop)"/>
+    <ellipse cx="512" cy="360" rx="88" ry="51" fill="none" stroke="#8a5810" stroke-width="4"/>
+    <ellipse cx="512" cy="362" rx="44" ry="25" fill="#3a2203"/>
+    <ellipse cx="512" cy="368" rx="44" ry="25" fill="none" stroke="#a46d16" stroke-width="3" stroke-dasharray="7 7"/>
+  </g>
+
+  <!-- fit check badge -->
+  <g>
+    <circle cx="822" cy="236" r="88" fill="#1a0f66" opacity="0.35" filter="url(#soft)"/>
+    <circle cx="822" cy="228" r="82" fill="#22c55e"/>
+    <circle cx="822" cy="228" r="82" fill="none" stroke="#ffffff" stroke-width="10"/>
+    <path d="M784 230 L811 257 L862 201" fill="none" stroke="#ffffff" stroke-width="22" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

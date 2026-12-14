@@ -41,13 +41,20 @@ def profile_context(raw):
     return result
 
 
+# Hardware kinds with their own saved clearance. Nut sizes are across the flats.
+# Screws: size is the nominal thread diameter; +0.4 mm is an ISO 273 normal-fit clearance hole.
+FIT_KINDS = ('magnet','insert','nut','screw')
+DEFAULT_CLEARANCE = {'magnet':(.2,.2),'insert':(0.,0.),'nut':(.2,.2),'screw':(.4,0.)}
+
+
 def validated_fit(raw):
     offset=fit_number(raw.get('offset',0),-2,2,'Printer offset')
     pairs={}
-    for kind in ('magnet','insert'):
-        pair=raw.get('clearance',{}).get(kind,{})
-        pairs[kind]={'diameter':fit_number(pair.get('diameter',.2 if kind=='magnet' else 0),-2,5,'Diameter clearance'),
-                     'depth':fit_number(pair.get('depth',.2 if kind=='magnet' else 0),-2,5,'Depth clearance')}
+    for kind in FIT_KINDS:
+        pair=(raw.get('clearance') or {}).get(kind) or {}
+        d,h=DEFAULT_CLEARANCE[kind]
+        pairs[kind]={'diameter':fit_number(pair.get('diameter',d),-2,5,'Diameter clearance'),
+                     'depth':fit_number(pair.get('depth',h),-2,5,'Depth clearance')}
     return {'offset':offset,'clearance':pairs}
 
 
@@ -68,6 +75,23 @@ def profile_updates(data, context, fit):
     return updates,profile
 
 
+def _hex_ring(direction, apothem):
+    """Points on a hexagon (flats facing +/-X) along each unit direction.
+
+    The direction nearest each corner is snapped onto that corner, so the ring
+    keeps all six corners and every other point lies on a straight flat.
+    """
+    angles=np.arctan2(direction[:,1],direction[:,0])
+    sector=np.mod(angles+math.pi/6,math.pi/3)-math.pi/6
+    ring=direction*(apothem/np.cos(sector))[:,None]
+    corner_radius=apothem/math.cos(math.pi/6)
+    for k in range(6):
+        corner=math.pi/6+k*math.pi/3
+        nearest=int(np.argmin(np.abs(np.angle(np.exp(1j*(angles-corner))))))
+        ring[nearest]=corner_radius*np.array([math.cos(corner),math.sin(corner)])
+    return ring
+
+
 def calibration_mesh(raw):
     """Five connected pockets, marked with one to five raised bars.
 
@@ -77,7 +101,8 @@ def calibration_mesh(raw):
     context=profile_context(raw)
     fit=validated_fit(raw)
     kind=raw.get('kind','magnet')
-    if kind not in ('magnet','insert'):raise FitFixError('Choose magnets or inserts.')
+    if kind not in FIT_KINDS:raise FitFixError('Choose magnets, inserts, nuts or screws.')
+    hexagon=kind=='nut'  # Nut pockets are hexagons sized across the flats.
     diameter=fit_number(raw.get('diameter',6),1,30,'Hardware diameter')
     depth=fit_number(raw.get('depth',3),.25,20,'Hardware depth')
     step=fit_number(raw.get('step',.1),.01,.5,'Sample step')
@@ -96,7 +121,8 @@ def calibration_mesh(raw):
     vertices=[];faces=[]
     def quad(a,b,c,d):faces.extend(((a,b,c),(a,c,d)))
     for cell,d in enumerate(diameters):
-        shift=(cell-2)*width;start=len(vertices);inner=direction*d/2;floor=height-pocket_depth
+        shift=(cell-2)*width;start=len(vertices);floor=height-pocket_depth
+        inner=_hex_ring(direction,d/2) if hexagon else direction*d/2
         for ring,z in ((outer,0),(outer,height),(inner,floor),(inner,height)):
             vertices.extend((x+shift,y,z) for x,y in ring)
         bottom=len(vertices);vertices.append((shift,0,0));fc=len(vertices);vertices.append((shift,0,floor))
@@ -134,6 +160,7 @@ def calibration_mesh(raw):
     mesh=prepare_mesh(v,f)
     report={'type':'fit_calibration','version':VERSION,'id':uuid.uuid4().hex,'context':context,'fit':fit,'kind':kind,
             'hardware_diameter':diameter,'hardware_depth':depth,'step':step,
+            'shape':'hex' if hexagon else 'round',
             'pocket_depth':pocket_depth,'size_mm':np.ptp(mesh['v'],axis=0).tolist(),
             'labels':'Count the raised bars: one bar is sample 1, five bars is sample 5.',
             'depth_note':'Depth is held constant; this coupon calibrates diameter fit only.',

@@ -4,6 +4,8 @@ import importlib.util
 import base64
 import json
 import math
+import struct
+import os
 from pathlib import Path
 import tempfile
 import threading
@@ -15,9 +17,9 @@ from xml.etree import ElementTree as ET
 import sys
 import numpy as np
 from core import *
-from fixtures import bracket,counterbore,magnet_plate,two_faces
+from fixtures import bracket,chamfered,counterbore,magnet_plate,two_faces
 from io_mesh import export_result
-from calibration import calibration_mesh,profile_updates,atomic_json
+from calibration import calibration_mesh,profile_updates,atomic_json,validated_fit
 
 
 class CalibrationTests(unittest.TestCase):
@@ -43,6 +45,43 @@ class CalibrationTests(unittest.TestCase):
             top=v[(v[:,0]>x-9)&(v[:,0]<x+9)&(v[:,2]>5.7)]
             # Each bar has two x coordinates, so the raised geometry has i+1 bars.
             self.assertEqual(len(np.unique(top[:,0])),2*(i+1))
+
+    def test_nut_coupon_has_hex_pockets_sized_across_flats(self):
+        v,f,report=calibration_mesh({'printer':'Q2','material':'PLA','kind':'nut','diameter':5.5,'depth':2.4,
+                                     'clearance':{'nut':{'diameter':.2,'depth':.2}},'step':.1})
+        self.assertEqual(report['shape'],'hex')
+        prepare_mesh(v,f)  # Closed, consistently wound, positive volume.
+        floor=report['pocket_depth']
+        height=max(4.,floor+2.)
+        for row,i in zip(report['samples'],range(5)):
+            x=(i-2)*report['size_mm'][0]/5
+            cell=v[(np.abs(v[:,0]-x)<8)&(np.abs(v[:,1])<8)&(np.abs(v[:,2]-(height-floor))<1e-9)]
+            apothem=row['diameter']/2
+            self.assertAlmostEqual(np.abs(cell[:,0]-x).max(),apothem,places=6)
+            self.assertAlmostEqual(np.abs(cell[:,1]).max(),apothem/math.cos(math.pi/6),places=6)
+        self.assertAlmostEqual(report['samples'][2]['diameter'],5.7)
+
+    def test_screw_presets_give_iso_normal_fit_holes_and_keep_depth(self):
+        screws={p['id']:p for p in PRESETS if p['kind']=='screw'}
+        self.assertEqual(sorted(screws),['screw-m2','screw-m2.5','screw-m3','screw-m4','screw-m5','screw-m6'])
+        m3=screws['screw-m3']
+        self.assertTrue(m3['keep_depth'])
+        self.assertAlmostEqual(preset_target(m3,m3['clearance_diameter'],m3['clearance_depth'])['diameter'],3.4)
+        self.assertFalse(next(p for p in PRESETS if p['kind']=='magnet')['keep_depth'])
+
+    def test_screw_coupon_spans_close_to_loose_fit(self):
+        _,_,report=calibration_mesh({'printer':'Q2','material':'PLA','kind':'screw','diameter':3,'depth':4,
+                                     'clearance':{'screw':{'diameter':.4,'depth':0}},'step':.1})
+        self.assertEqual(report['shape'],'round')
+        self.assertEqual([round(r['diameter'],2) for r in report['samples']],[3.2,3.3,3.4,3.5,3.6])
+
+    def test_nut_kind_has_default_clearance_and_presets(self):
+        fit=validated_fit({})
+        self.assertEqual(set(fit['clearance']),{'magnet','insert','nut','screw'})
+        self.assertAlmostEqual(fit['clearance']['screw']['diameter'],.4)
+        self.assertAlmostEqual(fit['clearance']['nut']['diameter'],.2)
+        m3=next(p for p in PRESETS if p['id']=='nut-m3')
+        self.assertEqual((m3['kind'],m3['diameter'],m3['depth']),('nut',5.5,2.4))
 
     def test_coupon_uses_offset_once_and_keeps_depth_fixed(self):
         v,f,r=calibration_mesh({'printer':'Q2','material':'PETG','offset':.3,
@@ -169,9 +208,63 @@ class GeometryTests(unittest.TestCase):
         result=detect_features(prepare_mesh(out,mesh['f']))
         np.testing.assert_allclose([q['radius']*2 for q in result],[6.4,6.0],atol=1e-7)
 
-    def test_hexagonal_hole_is_not_circular(self):
+    def test_hexagonal_hole_is_found_and_sized_across_flats(self):
+        # A hex opening (nut trap, or a coarse $fn=6 hole) fits hardware across its flats.
         v,f=bracket(segments=6)
-        self.assertEqual(detect_features(prepare_mesh(v,f)),[])
+        found=detect_features(prepare_mesh(v,f))
+        self.assertEqual(len(found),1)
+        self.assertEqual(found[0]['sides'],6)
+        self.assertAlmostEqual(found[0]['radius']*2,6.)
+        self.assertAlmostEqual(fit_radius(found[0])*2,6*math.cos(math.pi/6),places=6)
+
+    def test_coarse_polygon_holes_are_found_with_their_fit_diameter(self):
+        for sides in (5,6,8,10,12,14,16,24,32):
+            for hole in (3.2,6.):
+                with self.subTest(sides=sides,hole=hole):
+                    found=detect_features(prepare_mesh(*bracket(hole=hole,segments=sides)))
+                    self.assertEqual(len(found),1)
+                    self.assertEqual(found[0]['sides'],sides)
+                    self.assertAlmostEqual(fit_radius(found[0])*2,hole*math.cos(math.pi/sides),places=6)
+
+    def test_fine_tessellation_keeps_the_nominal_diameter(self):
+        for sides in (48,64,128):
+            found=detect_features(prepare_mesh(*bracket(hole=6.,segments=sides)))
+            self.assertAlmostEqual(fit_radius(found[0])*2,6.,places=7)
+
+    def test_square_openings_are_not_round(self):
+        self.assertEqual(detect_features(prepare_mesh(*bracket(segments=4))),[])
+
+    def test_coarse_hole_resizes_to_the_fit_diameter(self):
+        mesh=prepare_mesh(*bracket(hole=6.,segments=8))
+        q=detect_features(mesh)[0]
+        out,report=resize_feature(mesh,q,6.4)
+        self.assertAlmostEqual(report['old_diameter'],6*math.cos(math.pi/8),places=6)
+        self.assertAlmostEqual(report['target_diameter'],6.4)
+        self.assertAlmostEqual(report['corner_diameter_after'],6.4/math.cos(math.pi/8),places=6)
+        again=detect_features(prepare_mesh(out,mesh['f']))[0]
+        self.assertEqual(again['sides'],8)
+        self.assertAlmostEqual(fit_radius(again)*2,6.4,places=7)
+
+    def test_coarse_hole_wall_limit_is_reported_as_a_fit_diameter(self):
+        mesh=prepare_mesh(*bracket(hole=6.,width=12.,segments=8))
+        q=detect_features(mesh)[0]
+        room=feature_room(mesh,q)
+        limit=fit_radius(q)*2+2*(room['wall_clearance']-.25)
+        with self.assertRaises(FitFixError) as caught:
+            resize_feature(mesh,q,limit+.3)
+        bounds=caught.exception.bounds
+        self.assertEqual(bounds['kind'],'wall')
+        self.assertAlmostEqual(bounds['requested_diameter'],limit+.3)
+        self.assertAlmostEqual(bounds['limit_diameter'],limit,delta=.05)
+        resize_feature(mesh,q,limit-.05)  # Just inside the reported limit is accepted.
+
+    def test_chamfered_holes_are_reported_as_skipped(self):
+        skipped=[]
+        found=detect_features(prepare_mesh(*chamfered()),skipped)
+        self.assertEqual(found,[])
+        self.assertEqual([s['reason'] for s in skipped],['bevel'])
+        self.assertAlmostEqual(skipped[0]['diameter'],6.,places=6)
+        self.assertIn('chamfered',SKIP_REASONS['bevel'])
 
     def test_open_mesh_is_refused(self):
         v,f=bracket()
@@ -455,7 +548,9 @@ class GeometryTests(unittest.TestCase):
         self.assertEqual(len(report['changes']),2)
         self.assertEqual(report['skipped'],[])
         again=detect_features(prepare_mesh(out,mesh['f']))
-        self.assertEqual(sorted(round(q['radius']*2,3) for q in again),[7.,8.])
+        # 32 facets: the flats (what hardware fits) hit the target; corners sit further out.
+        self.assertEqual(sorted(round(fit_radius(q)*2,3) for q in again),[7.,8.])
+        self.assertTrue(all(q['radius']>fit_radius(q) for q in again))
         import view_mesh
         view_mesh.np = np
         view_mesh.world_mesh = world_mesh
@@ -510,6 +605,8 @@ class HostContractTests(unittest.TestCase):
         self.orca.host=types.SimpleNamespace(model=lambda:types.SimpleNamespace(objects=lambda:[self.obj]),
                  plugin=types.SimpleNamespace(storage=storage),
                  ui=types.SimpleNamespace(create_window=lambda **kw:Panel()))
+        # Host tests never open the real session bus; send doubles receive no channel.
+        self._open_channel=self.plugin.open_send_channel;self.plugin.open_send_channel=lambda:None
         self.cap=self.plugin.FitFixCapability();self.execute_capability()
 
     def execute_capability(self):
@@ -518,7 +615,9 @@ class HostContractTests(unittest.TestCase):
         try:return self.cap.execute()
         finally:self.callback_context.active=False
 
-    def tearDown(self):self.temp.cleanup()
+    def tearDown(self):
+        self.plugin.open_send_channel=self._open_channel
+        self.temp.cleanup()
 
     def request(self,message):
         count=len(self.cap.panel.messages)
@@ -595,7 +694,7 @@ class HostContractTests(unittest.TestCase):
     def test_coupon_send_uses_its_own_file_and_never_retries(self):
         result=self.request({'command':'coupon_generate','printer':'Q2','material':'PLA'})
         coupon=result['coupon'];calls=[];old=self.plugin.send_model_to_this_orca
-        self.plugin.send_model_to_this_orca=lambda path:calls.append(path) or {'requested':True}
+        self.plugin.send_model_to_this_orca=lambda path,channel=None:calls.append(path) or {'requested':True}
         try:
             sent=self.request({'command':'coupon_send','id':coupon['id']})
             self.assertNotIn('error',sent)
@@ -658,7 +757,7 @@ class HostContractTests(unittest.TestCase):
         self.request({'command':'preview','feature':0,'diameter':6.4})
         saved=self.request({'command':'export'})
         calls=[];original=self.plugin.send_model_to_this_orca
-        def send(path):
+        def send(path,channel=None):
             calls.append((str(path),threading.get_ident()))
             return {'requested':True}
         self.plugin.send_model_to_this_orca=send
@@ -676,7 +775,7 @@ class HostContractTests(unittest.TestCase):
         self.request({'command':'preview','feature':0,'diameter':6.4})
         saved=self.request({'command':'export'})
         original=self.plugin.send_model_to_this_orca
-        def fail(path):raise self.plugin.FitFixError('Import timed out. Check the plate before retrying.')
+        def fail(path,channel=None):raise self.plugin.FitFixError('Import timed out. Check the plate before retrying.')
         self.plugin.send_model_to_this_orca=fail
         try:
             result=self.request({'command':'send'})
@@ -834,10 +933,41 @@ class HostContractTests(unittest.TestCase):
         for opening in scan['mesh']['openings']:
             self.assertLess(np.abs(opening['ends']).max(),20.)
 
+    def test_objects_reply_fills_the_fit_setup_from_orca_presets(self):
+        bundle=types.SimpleNamespace(
+            printers=types.SimpleNamespace(selected_preset_name=lambda:'Bambu Lab P1S 0.4 nozzle'),
+            current_filament_preset_names=lambda:['Bambu PLA Basic @BBL P1S','PETG'],
+            full_config_value=lambda key:'0.4,0.6' if key=='nozzle_diameter' else None)
+        self.orca.host.preset_bundle=lambda:bundle
+        try:
+            reply=self.request({'command':'objects'})
+            self.assertEqual(reply['setup'],{'printer':'Bambu Lab P1S 0.4 nozzle',
+                                             'material':'Bambu PLA Basic @BBL P1S','nozzle':.4})
+            def broken():raise RuntimeError('GUI not ready')
+            self.orca.host.preset_bundle=broken
+            self.assertIsNone(self.request({'command':'objects'})['setup'])
+        finally:
+            del self.orca.host.preset_bundle
+
+    def test_scan_reports_fit_diameter_sides_and_skipped_openings(self):
+        self.v,self.f=bracket(hole=6.,segments=8)
+        scan=self.request({'command':'scan','object_id':'7'})
+        opening=scan['features'][0]
+        self.assertTrue(opening['faceted'])
+        self.assertEqual(opening['sides'],8)
+        self.assertAlmostEqual(opening['diameter'],6*math.cos(math.pi/8),places=6)
+        self.assertAlmostEqual(opening['corner_diameter'],6.,places=6)
+        self.assertEqual(scan['skipped'],[])
+        self.v,self.f=chamfered()
+        scan=self.request({'command':'scan','object_id':'7'})
+        self.assertEqual(scan['features'],[])
+        self.assertEqual([s['reason'] for s in scan['skipped']],['bevel'])
+        self.assertIn('chamfered',scan['skipped'][0]['text'])
+
     def test_closing_panel_drops_inflight_result(self):
         started=threading.Event();release=threading.Event()
         original=self.plugin.detect_features
-        def paused(mesh):started.set();release.wait(4);return original(mesh)
+        def paused(mesh,*rest):started.set();release.wait(4);return original(mesh,*rest)
         self.plugin.detect_features=paused
         old=self.cap.panel
         try:
@@ -851,6 +981,80 @@ class HostContractTests(unittest.TestCase):
         finally:self.plugin.detect_features=original;release.set()
 
 
+class FakeSessionBus:
+    """A session bus on one end of a socket pair, speaking real D-Bus framing.
+
+    owners maps an InstanceCheck suffix to (unique name, pid). It answers Hello,
+    ListNames, GetNameOwner, GetConnectionUnixProcessID and GetId, records every
+    call, and can stall (timeout) or hang up before AnotherInstance (drop).
+    """
+
+    def __init__(self,plugin,owners,stall_on=None,drop_before_send=False):
+        import socket as sk
+        self.plugin=plugin;self.owners=owners;self.stall_on=stall_on;self.drop=drop_before_send
+        self.client,self.server=sk.socketpair(sk.AF_UNIX,sk.SOCK_STREAM)
+        self.calls=[];self.closed=threading.Event()
+        self.thread=threading.Thread(target=self.serve,daemon=True);self.thread.start()
+
+    def recv(self,n):
+        data=b''
+        while len(data)<n:
+            chunk=self.server.recv(n-len(data))
+            if not chunk:raise EOFError
+            data+=chunk
+        return data
+
+    def reply(self,serial,signature,values):
+        W=self.plugin._Writer;body=W()
+        for code,value in zip(signature.replace('as','A'),values):
+            if code=='A':
+                inner=W();inner.b=bytearray(body.b)
+                body.u32(0);at=len(body.b)-4;start=len(body.b)
+                for item in value:body.string(item)
+                struct.pack_into('<I',body.b,at,len(body.b)-start)
+            elif code=='s':body.string(value)
+            elif code=='u':body.u32(value)
+        w=W();w.b+=b'l';w.byte(2);w.byte(0);w.byte(1);w.u32(len(body.b));w.u32(9000+serial)
+        w.u32(0);at=len(w.b)-4;w.align(8);start=len(w.b)
+        for code,kind,value in ((5,'u',serial),(8,'g',signature)):
+            w.align(8);w.byte(code);w.variant(kind,value)
+        struct.pack_into('<I',w.b,at,len(w.b)-start);w.align(8)
+        self.server.sendall(bytes(w.b+body.b))
+
+    def serve(self):
+        try:
+            line=b''
+            while not line.endswith(b'\r\n'):line+=self.recv(1)
+            assert line.startswith(b'\0AUTH EXTERNAL '),line
+            self.server.sendall(b'OK 0123456789abcdef0123456789abcdef\r\n')
+            assert self.recv(7)==b'BEGIN\r\n'
+            while True:
+                head=self.recv(16);body_length,serial,fields_length=struct.unpack('<III',head[4:16])
+                padded=fields_length+((-(16+fields_length))%8);rest=self.recv(padded+body_length)
+                r=self.plugin._Reader(head+rest,True);r.pos=16;fields={}
+                while r.pos<16+fields_length:
+                    r.align(8);code=r.byte();fields[code]=r.value(r.signature())
+                args=self.plugin._parse_body(self.plugin._Reader(rest[padded:],True),fields.get(8,''))
+                member=fields[3];self.calls.append({'member':member,'dest':fields.get(6),'path':fields.get(1),
+                    'interface':fields.get(2),'args':args,'no_reply':bool(head[2]&1)})
+                if member==self.stall_on:time.sleep(2);return
+                if member=='Hello':self.reply(serial,'s',[':1.99'])
+                elif member=='ListNames':
+                    self.reply(serial,'as',[['org.freedesktop.DBus',':1.5']+['com.orcaslicer.OrcaSlicer.InstanceCheck.Object'+k for k in self.owners]])
+                elif member=='GetNameOwner':self.reply(serial,'s',[self.owners[args[0].split('Object')[-1]][0]])
+                elif member=='GetConnectionUnixProcessID':
+                    self.reply(serial,'u',[next(p for o,p in self.owners.values() if o==args[0])])
+                    if self.drop and sum(c['member']=='GetConnectionUnixProcessID' for c in self.calls)==len(self.owners):
+                        self.server.close();return
+                elif member=='GetId':self.reply(serial,'s',['abc'])
+        except (EOFError,OSError,AssertionError):
+            pass
+        finally:
+            try:self.server.close()
+            except OSError:pass
+            self.closed.set()
+
+
 class LinuxSendTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -859,73 +1063,95 @@ class LinuxSendTests(unittest.TestCase):
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory()
         self.path=Path(self.temp.name)/'Coupon ; Ω.stl';self.path.write_bytes(b'fixture')
-        self.calls=[];self.owners={'10':(':1.10',42),'20':(':1.20',99)}
-        self.fail_send=False;self.timeout=False
+        self.owners={'10':(':1.10',42),'20':(':1.20',99)}
 
     def tearDown(self):self.temp.cleanup()
 
-    def runner(self,args,**kwargs):
-        import subprocess
-        self.calls.append((args,kwargs))
-        self.assertIn('--session',args)
-        self.assertGreater(kwargs['timeout'],0);self.assertLessEqual(kwargs['timeout'],5)
-        if any('.AnotherInstance' in a for a in args):
-            if self.timeout:raise subprocess.TimeoutExpired(args,kwargs['timeout'])
-            return types.SimpleNamespace(returncode=1 if self.fail_send else 0,stdout='')
-        method=args[-1] if not args[-1].startswith('string:') else args[-2]
-        if method.endswith('ListNames'):
-            text='array [ '+''.join('string "com.orcaslicer.OrcaSlicer.InstanceCheck.Object'+k+'"' for k in self.owners)+' ]'
-        elif method.endswith('GetNameOwner'):
-            key=args[-1].split('Object')[-1];text='string "'+self.owners[key][0]+'"'
-        elif method.endswith('GetConnectionUnixProcessID'):
-            owner=args[-1][7:];pid=next(v[1] for v in self.owners.values() if v[0]==owner);text='uint32 '+str(pid)
-        else:raise AssertionError(args)
-        return types.SimpleNamespace(returncode=0,stdout=text)
+    def deliver(self,**options):
+        self.bus=FakeSessionBus(self.plugin,self.owners,**options)
+        try:return self.plugin.send_linux_model(self.path,self.bus.client,own_pid=42,timeout=1.)
+        finally:self.bus.closed.wait(3)
 
-    def deliver(self):return self.plugin.send_linux_model(self.path,self.runner,42,'/usr/bin/dbus-send')
-
-    def sent(self):return [a for a,k in self.calls if any('.AnotherInstance' in x for x in a)]
+    def sent(self):return [c for c in self.bus.calls if c['member']=='AnotherInstance']
 
     def test_send_pins_current_process_owner_not_first_or_other_orca(self):
         self.owners={'20':(':1.20',99),'10':(':1.10',42)}
         self.assertTrue(self.deliver()['requested'])
         sent=self.sent();self.assertEqual(len(sent),1)
-        self.assertIn('--dest=:1.10',sent[0]);self.assertNotIn('--print-reply',sent[0])
-        self.assertIn('/com/orcaslicer/OrcaSlicer/InstanceCheck/Object10',sent[0])
-        self.assertEqual(sent[0][-1],'string:'+self.plugin.instance_open_payload(self.path.resolve()))
-        self.assertTrue(all(k['check'] is False for a,k in self.calls))
+        self.assertEqual(sent[0]['dest'],':1.10');self.assertTrue(sent[0]['no_reply'])
+        self.assertEqual(sent[0]['path'],'/com/orcaslicer/OrcaSlicer/InstanceCheck/Object10')
+        self.assertEqual(sent[0]['interface'],'com.orcaslicer.OrcaSlicer.InstanceCheck.Object10')
+        self.assertEqual(sent[0]['args'],[self.plugin.instance_open_payload(self.path.resolve())])
+        self.assertEqual([c['member'] for c in self.bus.calls][:2],['Hello','ListNames'])
+
+    def test_channel_is_always_closed(self):
+        self.deliver()
+        with self.assertRaises(OSError):self.bus.client.send(b'x')
 
     def test_foreign_missing_and_ambiguous_listeners_refuse_without_sending(self):
-        for owners in ({},{'20':(':1.20',99)}, {'10':(':1.10',42),'11':(':1.11',42)}):
-            self.owners=owners;self.calls=[]
+        for owners in ({},{'20':(':1.20',99)},{'10':(':1.10',42),'11':(':1.11',42)}):
+            self.owners=owners
             with self.assertRaisesRegex(self.plugin.FitFixError,'exactly one'):self.deliver()
             self.assertEqual(self.sent(),[])
 
-    def test_send_timeout_is_not_retried_and_keeps_coupon_file(self):
-        self.timeout=True
-        with self.assertRaisesRegex(self.plugin.FitFixError,'Check the plate before retrying'):self.deliver()
-        self.assertEqual(len(self.sent()),1);self.assertTrue(self.path.is_file())
+    def test_bus_timeout_before_sending_sends_nothing_and_keeps_file(self):
+        with self.assertRaisesRegex(self.plugin.FitFixError,'Nothing was sent'):self.deliver(stall_on='ListNames')
+        self.assertEqual(self.sent(),[]);self.assertTrue(self.path.is_file())
 
     def test_delivery_failure_is_not_retried(self):
-        self.fail_send=True
-        with self.assertRaisesRegex(self.plugin.FitFixError,'could not deliver'):self.deliver()
-        self.assertEqual(len(self.sent()),1)
+        with self.assertRaisesRegex(self.plugin.FitFixError,'could not deliver'):self.deliver(drop_before_send=True)
+        self.assertEqual(self.sent(),[])
 
     def test_missing_file_or_unsafe_payload_stops_before_bus_access(self):
         self.path.unlink()
         with self.assertRaisesRegex(self.plugin.FitFixError,'missing'):self.deliver()
+        self.assertEqual(self.bus.calls,[])
         self.path=Path(self.temp.name)/'bad\nname.stl';self.path.write_bytes(b'fixture')
         with self.assertRaisesRegex(self.plugin.FitFixError,'unsupported character'):self.deliver()
-        self.assertEqual(self.calls,[])
+        self.assertEqual(self.bus.calls,[])
 
-    def test_capability_visible_on_linux_with_dbus_tool(self):
+    def test_session_bus_address_forms(self):
+        f=self.plugin.session_bus_address
+        self.assertEqual(f({'DBUS_SESSION_BUS_ADDRESS':'unix:path=/run/user/1000/bus'}),'/run/user/1000/bus')
+        self.assertEqual(f({'DBUS_SESSION_BUS_ADDRESS':'unix:abstract=/tmp/dbus-AbC,guid=12'}),'\0/tmp/dbus-AbC')
+        self.assertEqual(f({'DBUS_SESSION_BUS_ADDRESS':'tcp:host=x;unix:path=/a%20b'}),'/a b')
+        self.assertIsNone(f({'DBUS_SESSION_BUS_ADDRESS':'tcp:host=x','XDG_RUNTIME_DIR':self.temp.name}))
+        (Path(self.temp.name)/'bus').write_bytes(b'')
+        self.assertEqual(f({'XDG_RUNTIME_DIR':self.temp.name}),str(Path(self.temp.name)/'bus'))
+
+    def test_capability_visible_on_linux_with_a_session_bus(self):
         from unittest.mock import patch
-        with patch.object(self.plugin.sys,'platform','linux'),patch.object(self.plugin.shutil,'which',return_value='/usr/bin/dbus-send'):
+        with patch.object(self.plugin.sys,'platform','linux'),patch.object(self.plugin,'session_bus_address',return_value='/run/user/1000/bus'):
             self.assertTrue(self.plugin.model_send_available())
-        with patch.object(self.plugin.sys,'platform','linux'),patch.object(self.plugin.shutil,'which',return_value=None):
+        with patch.object(self.plugin.sys,'platform','linux'),patch.object(self.plugin,'session_bus_address',return_value=None):
             self.assertFalse(self.plugin.model_send_available())
         with patch.object(self.plugin.sys,'platform','win32'):
             self.assertTrue(self.plugin.model_send_available())
+
+
+@unittest.skipUnless(sys.platform.startswith('linux') and os.environ.get('DBUS_SESSION_BUS_ADDRESS'),'needs a desktop session bus')
+class RealSessionBusTests(unittest.TestCase):
+    """Checks the built-in D-Bus framing against the machine's real bus daemon (read-only calls)."""
+
+    @classmethod
+    def setUpClass(cls):
+        HostContractTests.setUpClass();cls.plugin=HostContractTests.plugin
+
+    def test_wire_format_against_the_real_session_bus(self):
+        import socket as sk
+        sock=sk.socket(sk.AF_UNIX,sk.SOCK_STREAM);sock.settimeout(3);sock.connect(self.plugin.session_bus_address())
+        try:
+            bus=self.plugin._Bus(sock,time.monotonic()+5)
+            bus.authenticate()
+            unique=bus.call('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','Hello')[0]
+            self.assertTrue(unique.startswith(':'))
+            names=bus.call('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','ListNames')[0]
+            self.assertIn('org.freedesktop.DBus',names);self.assertIn(unique,names)
+            pid=bus.call('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','GetConnectionUnixProcessID',(unique,))[0]
+            self.assertEqual(pid,os.getpid())
+            with self.assertRaises(self.plugin._BusError):
+                bus.call('org.freedesktop.DBus','/org/freedesktop/DBus','org.freedesktop.DBus','GetNameOwner',('com.example.FitFix.DoesNotExist',))
+        finally:sock.close()
 
 
 class WindowsSendTests(unittest.TestCase):

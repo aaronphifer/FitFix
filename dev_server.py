@@ -16,6 +16,9 @@ parser.add_argument('--port',type=int,default=8771)
 parser.add_argument('--two-holes',action='store_true')
 parser.add_argument('--magnet',action='store_true')
 parser.add_argument('--sides',action='store_true')
+parser.add_argument('--coarse',action='store_true',help='8-sided through hole, like a low-resolution STL export')
+parser.add_argument('--hex',action='store_true',help='M3 nut trap: 6-sided pocket, 5.5 mm across flats')
+parser.add_argument('--chamfer',action='store_true',help='Chamfered hole that FitFix skips with a reason')
 parser.add_argument('--mock-send','--mock-windows-send',dest='mock_send',action='store_true',help='Show and test Send using a stub; never sends to a real application')
 args=parser.parse_args()
 HostContractTests.setUpClass()
@@ -29,9 +32,20 @@ if args.magnet:
 if args.sides:
     from fixtures import two_faces
     host.v,host.f=two_faces();host.obj.name='Two-face pocket part'
+if args.coarse:
+    from fixtures import bracket
+    host.v,host.f=bracket(hole=6.,segments=8);host.obj.name='Coarse 8-sided hole'
+if args.hex:
+    import math
+    from fixtures import bracket
+    host.v,host.f=bracket(hole=5.5/math.cos(math.pi/6),segments=6,pocket=True,floor=5.);host.obj.name='M3 nut trap'
+if args.chamfer:
+    from fixtures import chamfered
+    host.v,host.f=chamfered();host.obj.name='Chamfered hole'
 plugin=HostContractTests.plugin
 if args.mock_send:
-    plugin.send_model_to_this_orca=lambda path:{'requested':True,'mock':True}
+    plugin.open_send_channel=lambda:None
+    plugin.send_model_to_this_orca=lambda path,channel=None:{'requested':True,'mock':True}
 cap=host.cap
 bridge='''<script>window.orca={_handler:null,onMessage(fn){this._handler=fn;},postMessage(msg){fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(msg)}).then(r=>r.json()).then(reply=>window.orca._handler(reply)).catch(e=>window.orca._handler({error:String(e)}));}};</script>'''
 page=plugin.PAGE.replace('<script>',bridge+'<script>',1).replace('PUBLIC BETA · '+plugin.VERSION,'DEMO FIXTURE · '+plugin.VERSION)

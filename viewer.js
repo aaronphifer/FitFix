@@ -197,9 +197,25 @@ class FitFixViewer{
   if(this.wire&&this.marked.size){const v=this.proposed||this.mesh.vertices,pts=[];for(let k=0;k<this.mesh.faces.length;k+=3){let wanted=this.marked.has(this.mesh.labels[k/3]);if(this.proposed)for(let j=0;j<3;j++)for(let a=0;a<3;a++)if(Math.abs(v[this.mesh.faces[k+j]*3+a]-this.mesh.vertices[this.mesh.faces[k+j]*3+a])>1e-7)wanted=true;if(!wanted)continue;for(const [a,b] of [[0,1],[1,2],[2,0]])pts.push(...G.point(v,this.mesh.faces[k+a]),...G.point(v,this.mesh.faces[k+b]));}this.edges={buffer:this.buffer(new Float32Array(pts)),count:pts.length/3};}
  }
  draw(){if(!this.gl||this.framePending)return;this.framePending=true;requestAnimationFrame(()=>{this.framePending=false;this.render();});}
+ // Screen positions (CSS px) of each opening's camera-facing rim centre, for overlay badges.
+ publishLabels(m,split){
+  if(!this.onLabels)return;if(!this.mesh){this.onLabels([]);return;}
+  const c=this.canvas,cw=c.clientWidth||1,ch=c.clientHeight||1,width=split?cw/2:cw,out=[];
+  this.mesh.openings.forEach((o,index)=>{
+   if(!o||!o.ends)return;
+   // A pocket is labelled at its mouth; a through hole at whichever end faces the camera.
+   const first=o.face?G.dot(G.sub(o.ends[0],o.ends[1]),o.face)>0:G.dot(G.sub(o.ends[0],this.target),m.dir)>=G.dot(G.sub(o.ends[1],this.target),m.dir);
+   const near=first?o.ends[0]:o.ends[1];
+   const rel=G.sub(near,this.target),x=G.dot(rel,m.right)/(m.half*m.aspect),y=G.dot(rel,m.up)/m.half;
+   const facing=o.face?G.dot(G.unit(o.face),m.dir):1;
+   const visible=Math.abs(x)<=1&&Math.abs(y)<=1&&(o.through||facing>-.2);
+   out.push({index,x:(x+1)/2*width,y:(1-y)/2*ch,visible});
+  });
+  this.onLabels(out);
+ }
  publishView(){const c=this.canvas;if(!c||!c.dataset)return;c.dataset.viewMarked=[...this.marked].sort((a,b)=>a-b).join(',');c.dataset.viewTarget=this.target.map(x=>Number(x).toFixed(3)).join(',');c.dataset.viewHalf=Number(this.half).toFixed(3);c.dataset.viewSide=this.sideInfo?String(this.sideInfo.side):'';c.dataset.viewSides=this.sideInfo?String(this.sideInfo.count):'';c.dataset.viewFace=this.sideInfo?this.sideInfo.key:'';c.dataset.viewDir=this.basis().dir.map(x=>Number(x).toFixed(3)).join(',');}
- render(){if(!this.gl)return;const gl=this.gl,c=this.canvas,dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.round(c.clientWidth*dpr)),h=Math.max(1,Math.round(c.clientHeight*dpr));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}this.publishView();gl.clearColor(.055,.075,.1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!this.mesh)return;
-  const split=this.mode==='compare'&&!!this.proposed,m=this.metrics(split),matrix=this.matrix(m);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
+ render(){if(!this.gl)return;const gl=this.gl,c=this.canvas,dpr=Math.min(window.devicePixelRatio||1,2),w=Math.max(1,Math.round(c.clientWidth*dpr)),h=Math.max(1,Math.round(c.clientHeight*dpr));if(c.width!==w||c.height!==h){c.width=w;c.height=h;}this.publishView();gl.clearColor(.055,.075,.1,1);gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);if(!this.mesh){if(this.onLabels)this.onLabels([]);return;}
+  const split=this.mode==='compare'&&!!this.proposed,m=this.metrics(split),matrix=this.matrix(m);this.publishLabels(m,split);gl.enable(gl.DEPTH_TEST);gl.disable(gl.CULL_FACE);
   const drawOne=(after,left)=>{gl.viewport(left,0,Math.floor(m.width),c.height);const s=after?this.after:this.before;if(!s)return;gl.useProgram(this.surface);gl.uniformMatrix4fv(gl.getUniformLocation(this.surface,'matrix'),false,matrix);gl.uniform1f(gl.getUniformLocation(this.surface,'after'),after?1:0);
    for(const [key,size] of [['p',3],['n',3],['feature',1],['changed',1],['marked',1]]){const a=gl.getAttribLocation(this.surface,key);gl.bindBuffer(gl.ARRAY_BUFFER,s[key]);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,size,gl.FLOAT,false,0,0);}gl.enable(gl.POLYGON_OFFSET_FILL);gl.polygonOffset(1,1);gl.drawArrays(gl.TRIANGLES,0,s.count);gl.disable(gl.POLYGON_OFFSET_FILL);
    gl.useProgram(this.lines);gl.uniformMatrix4fv(gl.getUniformLocation(this.lines,'matrix'),false,matrix);const a=gl.getAttribLocation(this.lines,'p');gl.enableVertexAttribArray(a);gl.depthFunc(gl.LEQUAL);

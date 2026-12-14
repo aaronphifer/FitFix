@@ -3,9 +3,27 @@
 # This adapter is combined with the geometry core and HTML by build.py.
 import json
 import math
+import sys
 import threading
 from pathlib import Path
 import orca
+
+
+def _preload_lazy_modules():
+    # np.unique imports numpy.ma lazily. Import it at load instead of on a worker, and
+    # without writing .pyc files: Orca audits that cache write as an open with no path
+    # and, off its main thread, denies it and posts a confusing permission prompt.
+    previous=sys.dont_write_bytecode
+    sys.dont_write_bytecode=True
+    try:
+        import numpy.ma  # noqa: F401
+    except Exception:
+        pass
+    finally:
+        sys.dont_write_bytecode=previous
+
+
+_preload_lazy_modules()
 
 
 def object_reason(obj):
@@ -62,8 +80,7 @@ def read_printer_offset(folder):
     return value
 
 
-_CLEARANCE_FIELDS={'magnet':('magnet_clearance_diameter_mm','magnet_clearance_depth_mm'),
-                   'insert':('insert_clearance_diameter_mm','insert_clearance_depth_mm')}
+_CLEARANCE_FIELDS={kind:(kind+'_clearance_diameter_mm',kind+'_clearance_depth_mm') for kind in FIT_KINDS}
 
 
 def _clearance_value(raw):
@@ -91,6 +108,34 @@ def merge_fit_file(folder, updates):
     atomic_json(path,data)
 
 
+def _first_number(value):
+    if isinstance(value,(list,tuple)):value=value[0] if value else None
+    if isinstance(value,str):value=value.replace(';',',').split(',')[0]
+    try:value=float(value)
+    except (TypeError,ValueError):return None
+    return value if math.isfinite(value) and .1<=value<=2 else None
+
+
+def current_setup():
+    """Printer, first filament and nozzle selected in Orca, for naming fit profiles.
+
+    Read-only and best effort: any missing API or value just leaves a blank.
+    Call on the UI thread (a host message), never from a worker.
+    """
+    try:bundle=orca.host.preset_bundle()
+    except Exception:return None
+    setup={}
+    try:setup['printer']=str(bundle.printers.selected_preset_name() or '').strip()[:100]
+    except Exception:setup['printer']=''
+    try:
+        names=bundle.current_filament_preset_names()
+        setup['material']=str(names[0] if names else '').strip()[:100]
+    except Exception:setup['material']=''
+    try:setup['nozzle']=_first_number(bundle.full_config_value('nozzle_diameter'))
+    except Exception:setup['nozzle']=None
+    return setup if setup['printer'] or setup['material'] else None
+
+
 def snapshot_object(object_id):
     obj=find_object(object_id)
     reason=object_reason(obj)
@@ -105,74 +150,76 @@ def snapshot_object(object_id):
             'fingerprint':fingerprint(v,f,matrix)}
 
 
-class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
-    def __init__(self):
-        super().__init__()
-        self.panel=None
+NO_STORAGE=('FitFix could not open its settings folder. Restart OrcaSlicer, '
+            'or reopen FitFix from File > Plugins.')
+
+
+def resolve_export_folder():
+    # Orca audits plugin identity only inside host callbacks (execute, on_load,
+    # get_ui). Later HTML messages are not audited, so resolve the host-owned
+    # storage path in a callback and pass only a Path to exporters.
+    return Path(orca.host.plugin.storage())/'fitfix_exports'
+
+
+class FitFixSession:
+    """State and message handling shared by the Run window and the FitFix tab.
+
+    Subclasses own the page and set ``self.sink`` to a callable that delivers a
+    reply to it. Replies from a worker are dropped if the page was replaced or
+    closed (``generation``/``sink`` changed) while it ran.
+    """
+
+    def _init_session(self):
+        self.sink=None
         self.export_folder=None
+        self.lock=threading.Lock()
+        self.generation=0
+        self._reset_session()
+
+    def _reset_session(self):
         self.exports=None
+        self.busy=False
         self.snapshot=None
         self.mesh=None
         self.features=[]
         self.proposed=None
         self.report=None
-        self.busy=False
-        self.generation=0
-        self.lock=threading.Lock()
-
-    def get_name(self):return 'FitFix — resize circular holes'
-
-    def execute(self):
-        if self.panel is not None and self.panel.is_open():
-            self.panel.show()
-            return orca.ExecutionResult.success('FitFix is open.')
-        # execute() carries Orca's audited plugin identity. Later HTML messages do not.
-        # Resolve the host-owned storage path here, then pass only a Path to exporters.
-        self.export_folder=Path(orca.host.plugin.storage())/'fitfix_exports'
-        self.panel=orca.host.ui.create_window(html=PAGE,title='FitFix · circular hole adjustments',
-                  width=1040,height=880,on_message=self.on_message,on_close=self.on_close)
-        return orca.ExecutionResult.success('FitFix opened. Your original part is preserved.')
-
-    def on_close(self):
-        with self.lock:
-            self.panel=None
-            self.export_folder=None
-            self.exports=None
-            self.generation+=1
-            self.busy=False
-            self.snapshot=None
-            self.mesh=None
-            self.features=[]
-            self.proposed=None
-            self.report=None
 
     def post(self,data):
-        if self.panel is not None:self.panel.post(data)
+        sink=self.sink
+        if sink is not None:sink(data)
 
     def run_worker(self,command,operation):
         self.busy=True
         generation=self.generation
-        panel=self.panel
+        sink=self.sink
         def work():
             try:
                 reply,updates=operation()
                 with self.lock:
-                    current=self.generation==generation and self.panel is panel
+                    current=self.generation==generation and self.sink is sink
                     if current:
                         for key,value in updates.items():setattr(self,key,value)
                         self.busy=False
-                if current:panel.post({'command':command,**reply})
+                if current:sink({'command':command,**reply})
             except Exception as error:
                 with self.lock:
-                    current=self.generation==generation and self.panel is panel
+                    current=self.generation==generation and self.sink is sink
                     if current:
                         if command in ('scan','preview','export'):self.proposed=None;self.report=None
                         self.busy=False
-                if current:panel.post({'command':command,'error':str(error)})
+                if current:sink({'command':command,'error':str(error)})
         try:
             threading.Thread(target=work,name='FitFix worker',daemon=True).start()
         except Exception:
             self.busy=False
+            raise
+
+    def _run_send(self,command,operation,channel):
+        try:
+            self.run_worker(command,operation)
+        except Exception:
+            if channel is not None:channel.close()
             raise
 
     def check_source(self):
@@ -189,7 +236,7 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                 'coupons':data.get('calibration_history',[]),'context':data.get('last_fit_context')}
 
     def saved_coupon(self, identity):
-        if self.export_folder is None:raise FitFixError('Close and reopen FitFix first.')
+        if self.export_folder is None:raise FitFixError(NO_STORAGE)
         data=_read_fit_file(self.export_folder)
         coupon=next((c for c in data.get('calibration_history',[]) if c.get('id')==identity),None)
         if coupon is None:raise FitFixError('Choose a saved calibration coupon.')
@@ -206,6 +253,7 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                 self.snapshot=None;self.mesh=None;self.features=[];self.proposed=None;self.report=None;self.exports=None
                 objects=[{'id':str(o.id()),'name':o.name or '(unnamed)','reason':object_reason(o)} for o in orca.host.model().objects()]
                 self.post({'command':'objects','objects':objects,'send_available':model_send_available(),
+                           'setup':current_setup(),
                            'printer_offset':read_printer_offset(self.export_folder),
                            'clearance':read_saved_clearance(self.export_folder),'presets':PRESETS,**self.fit_state()})
             elif command=='scan':
@@ -213,7 +261,8 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                 snap=snapshot_object(message.get('object_id'))
                 def scan():
                     mesh=prepare_mesh(snap['v'],snap['f'])
-                    features=detect_features(mesh)
+                    misses=[]
+                    features=detect_features(mesh,misses)
                     payload=[]
                     for feature in features:
                         scale=snap['scale'];axis=feature['axis'];uv=feature['uv']
@@ -222,7 +271,12 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                         except FitFixError:room={'wall_clearance':None,'floor_remaining':None}
                         def world(value):
                             return None if value is None else value*scale
-                        payload.append({'axis':'XYZ'[axis],'diameter':feature['radius']*2*scale,
+                        payload.append({'axis':'XYZ'[axis],
+                             # Fit diameter: the largest round part that fits (a polygon's flats).
+                             'diameter':fit_radius(feature)*2*scale,
+                             'corner_diameter':feature['radius']*2*scale,
+                             'sides':feature.get('sides'),
+                             'faceted':fit_radius(feature)<feature['radius'],
                              'depth':(feature['high']-feature['low'])*scale,
                              'pocket':feature.get('floor_end') is not None,
                              'wall_clearance':world(room['wall_clearance']),
@@ -230,7 +284,10 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                              'center':(center*scale).tolist(),
                              'index':len(payload)})
                     view=view_mesh_payload(mesh,snap,features)
-                    return {'features':payload,'mesh':view,'presets':PRESETS},{'snapshot':snap,'mesh':mesh,'features':features}
+                    skipped=[{'reason':m['reason'],'text':SKIP_REASONS.get(m['reason'],m['reason']),
+                              'axis':'XYZ'[m['axis']],'diameter':m['diameter']*snap['scale']} for m in misses]
+                    return ({'features':payload,'skipped':skipped,'mesh':view,'presets':PRESETS},
+                            {'snapshot':snap,'mesh':mesh,'features':features})
                 self.run_worker('scan',scan)
             elif command=='preview':
                 self.check_source()
@@ -272,14 +329,14 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                     return {'report':shown,'mesh':view},{'proposed':v,'report':saved}
                 self.run_worker('preview',preview)
             elif command=='offset':
-                if self.export_folder is None:raise FitFixError('Close and reopen FitFix before saving the printer offset.')
+                if self.export_folder is None:raise FitFixError(NO_STORAGE)
                 value=float(message.get('diameter_offset'))
                 if not math.isfinite(value) or abs(value)>2:
                     raise FitFixError('Printer offset must be between -2 and 2 mm.')
                 merge_fit_file(self.export_folder,{'diameter_offset_mm':value,'active_profile':None})
                 self.post({'command':'offset','diameter_offset':value})
             elif command=='clearance':
-                if self.export_folder is None:raise FitFixError('Close and reopen FitFix before saving clearance.')
+                if self.export_folder is None:raise FitFixError(NO_STORAGE)
                 kind=message.get('kind')
                 if kind not in _CLEARANCE_FIELDS:raise FitFixError('Choose a magnet or insert clearance to save.')
                 diameter,depth=_clearance_value(message.get('diameter')),_clearance_value(message.get('depth'))
@@ -288,7 +345,7 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                 merge_fit_file(self.export_folder,{diameter_key:diameter,depth_key:depth,'active_profile':None})
                 self.post({'command':'clearance','kind':kind,'diameter':diameter,'depth':depth})
             elif command in ('profile_save','profile_load'):
-                if self.export_folder is None:raise FitFixError('Close and reopen FitFix first.')
+                if self.export_folder is None:raise FitFixError(NO_STORAGE)
                 data=_read_fit_file(self.export_folder)
                 raw=message
                 if command=='profile_load':
@@ -298,7 +355,7 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                 merge_fit_file(self.export_folder,updates)
                 self.post({'command':command,'profile':profile,**self.fit_state()})
             elif command=='coupon_generate':
-                if self.export_folder is None:raise FitFixError('Close and reopen FitFix first.')
+                if self.export_folder is None:raise FitFixError(NO_STORAGE)
                 raw=dict(message);folder=self.export_folder
                 def coupon_generate():
                     v,f,report=calibration_mesh(raw)
@@ -332,12 +389,13 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                 coupon=self.saved_coupon(message.get('id'))
                 path=Path(coupon['paths']['stl']).resolve()
                 if path.parent!=self.export_folder.resolve():raise FitFixError('The coupon is outside the FitFix export folder.')
-                def send_coupon():return send_model_to_this_orca(path),{}
-                self.run_worker(command,send_coupon)
+                channel=open_send_channel()  # Here, where Orca can ask for permission inline.
+                def send_coupon():return send_model_to_this_orca(path,channel),{}
+                self._run_send(command,send_coupon,channel)
             elif command=='export':
                 self.check_source()
                 if self.proposed is None or self.report is None:raise FitFixError('Preview a valid change before exporting.')
-                if self.export_folder is None:raise FitFixError('Close and reopen FitFix before exporting.')
+                if self.export_folder is None:raise FitFixError(NO_STORAGE)
                 folder=self.export_folder
                 snapshot=self.snapshot;report=dict(self.report);proposed=self.proposed.copy();faces=self.mesh['f'].copy()
                 def export():
@@ -361,13 +419,119 @@ class FitFixCapability(orca.script.ScriptPluginCapabilityBase):
                 if not self.exports or self.export_folder is None:raise FitFixError('Save a corrected copy before sending it to Orca.')
                 path=Path(self.exports['stl']).resolve()
                 if path.parent!=self.export_folder.resolve():raise FitFixError('The generated model is outside the FitFix export folder.')
-                def deliver():return send_model_to_this_orca(path),{}
-                self.run_worker('send',deliver)
+                channel=open_send_channel()  # Here, where Orca can ask for permission inline.
+                def deliver():return send_model_to_this_orca(path,channel),{}
+                self._run_send('send',deliver,channel)
         except Exception as error:
             self.post({'command':command,'error':str(error)})
+
+
+class FitFixCapability(FitFixSession,orca.script.ScriptPluginCapabilityBase):
+    """Plugins dialog > Run: opens FitFix in its own window."""
+
+    def __init__(self):
+        super().__init__()
+        self._init_session()
+        self.panel=None
+
+    def get_name(self):return 'FitFix — resize circular holes'
+
+    def execute(self):
+        if self.panel is not None and self.panel.is_open():
+            self.panel.show()
+            return orca.ExecutionResult.success('FitFix is open.')
+        self.export_folder=resolve_export_folder()
+        self.panel=orca.host.ui.create_window(html=PAGE,title='FitFix · circular hole adjustments',
+                  width=1040,height=880,on_message=self.on_message,on_close=self.on_close)
+        self.sink=self.panel.post
+        return orca.ExecutionResult.success('FitFix opened. Your original part is preserved.')
+
+    def on_close(self):
+        with self.lock:
+            self.panel=None
+            self.sink=None
+            self.export_folder=None
+            self.generation+=1
+            self._reset_session()
+
+
+WELCOME_FILE='fitfix-welcome.json'
+TAB_ICON_FILE='fitfix-tab-icon.svg'
+# 20x20 line icon in the style of Orca's own tab icons: an insert above a holed part.
+TAB_ICON_SVG='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path d="M1.5,12l7.776,3.888a.5.5,0,0,0,.448,0L17.5,12,9.724,8.112a.5.5,0,0,0-.448,0Z" style="fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round"/><path d="M1.5,12v2.5l7.776,3.888a.5.5,0,0,0,.448,0L17.5,14.5V12" style="fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round"/><ellipse cx="9.5" cy="12" rx="3" ry="1.5" style="fill:none;stroke:#fff"/><ellipse cx="9.5" cy="2.75" rx="2" ry="1" style="fill:none;stroke:#fff"/><path d="M7.5,2.75v3.5a2,1,0,0,0,4,0v-3.5" style="fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round"/></svg>'
+
+
+def _pages_base():
+    pages=getattr(orca,'pages',None)
+    return getattr(pages,'PagesPluginCapabilityBase',None)
+
+
+if _pages_base() is not None:
+    class FitFixPage(FitFixSession,_pages_base()):
+        """A FitFix tab in Orca's main window, next to Prepare / Preview."""
+
+        def __init__(self):
+            super().__init__()
+            self._init_session()
+
+        def get_name(self):return 'FitFix'
+
+        def get_icon(self):
+            # A single-file plugin has no bundled assets, so write the icon into
+            # FitFix's own data folder (readable without a permission prompt).
+            self._ensure_folder()
+            if self.export_folder is None:return ''
+            path=self.export_folder.parent/TAB_ICON_FILE
+            try:
+                if not path.is_file() or path.read_text()!=TAB_ICON_SVG:
+                    path.parent.mkdir(parents=True,exist_ok=True)
+                    tmp=path.with_suffix('.tmp');tmp.write_text(TAB_ICON_SVG);tmp.replace(path)
+            except OSError:
+                return ''
+            return str(path)
+
+        def _ensure_folder(self):
+            if self.export_folder is None:
+                try:self.export_folder=resolve_export_folder()
+                except Exception:self.export_folder=None
+
+        def on_load(self):
+            self._ensure_folder()
+            self.sink=self.post_message
+            self._welcome_once()
+
+        def get_ui(self):
+            self._ensure_folder()
+            # The page is (re)built now; drop replies meant for an older page.
+            with self.lock:
+                self.generation+=1
+                self._reset_session()
+                self.sink=self.post_message
+            return PAGE
+
+        def on_unload(self):
+            with self.lock:
+                self.sink=None
+                self.generation+=1
+                self._reset_session()
+
+        def _welcome_once(self):
+            if self.export_folder is None:return
+            marker=self.export_folder.parent/WELCOME_FILE
+            if marker.exists():return
+            try:
+                ui=orca.host.ui
+                ui.push_notification(ui.NotificationLevel.RegularNotificationLevel,
+                    'FitFix is ready. Open the FitFix tab next to Prepare and Preview to resize holes.')
+            except Exception:
+                return  # Older hosts or an early load: skip the hint, never fail loading.
+            try:atomic_json(marker,{'shown_version':VERSION})
+            except OSError:pass
 
 
 @orca.plugin
 class FitFixPlugin(orca.base):
     def register_capabilities(self):
         orca.register_capability(FitFixCapability)
+        if _pages_base() is not None:
+            orca.register_capability(FitFixPage)
