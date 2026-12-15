@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1 — Pherrite Labs links & FitFix Pro early access
+
+- Updated repository and issue tracker links to `pherritelabs/FitFix`.
+- Added subtle link to the standalone [FitFix Pro early-access roadmap](https://pherrite.com/fitfix) in the About/help sections and when openings are skipped (chamfers, countersinks, off-axis, or heavy meshes).
+- No changes to core geometry math or free FitFix Core features.
+
 ## 0.4.0 — Redesign, more holes, fit tests in the flow
 
 - **FitFix tab** next to Prepare and Preview, with its own icon, and a one-time "FitFix is ready" notification. File → Plugins still works.

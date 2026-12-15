@@ -5,7 +5,7 @@ import hashlib
 import math
 import numpy as np
 
-VERSION = '0.4.0'
+VERSION = '0.4.1'
 MAX_FACES = 150_000
 # Fewest wall facets accepted for a round opening. Exported STLs often carry
 # coarse holes (OpenSCAD's defaults give small holes 5-6 sides); 4 is a square.

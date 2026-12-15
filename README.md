@@ -4,7 +4,7 @@
 
 Make hardware fit on the first print. FitFix resizes round holes and flat-bottom pockets inside OrcaSlicer for magnets, heat-set inserts, nuts and screws, shows the real before/after mesh, and sends a separate corrected copy to your plate. Five-sample fit-test coupons find the clearance that works on your printer, filament and nozzle.
 
-**Author:** Aaron Phifer ([Pherrite Labs](https://pherrite.com)). **Release:** 0.4.0 public beta. **Target:** OrcaSlicer 2.5.x with the Python plugin system (developed and tested on 2.5.2).
+**Author:** Aaron Phifer ([Pherrite Labs](https://pherrite.com)). **Release:** 0.4.1 public beta. **Target:** OrcaSlicer 2.5.x with the Python plugin system (developed and tested on 2.5.2).
 
 [Subscribe on the Orca Plugin Hub](https://cloud.orcaslicer.com/p/496ca816cf1f) · [FitFix Pro ($19 Early Access)](https://pherrite.com/fitfix) · [Download the beta](https://github.com/pherritelabs/FitFix/releases) · [Report a bug](https://github.com/pherritelabs/FitFix/issues)
 
