@@ -4,9 +4,9 @@
 
 Make hardware fit on the first print. FitFix resizes round holes and flat-bottom pockets inside OrcaSlicer for magnets, heat-set inserts, nuts and screws, shows the real before/after mesh, and sends a separate corrected copy to your plate. Five-sample fit-test coupons find the clearance that works on your printer, filament and nozzle.
 
-**Author:** Aaron Phifer. **Release:** 0.4.0 public beta. **Target:** OrcaSlicer 2.5.x with the Python plugin system (developed and tested on 2.5.2).
+**Author:** Aaron Phifer ([Pherrite Labs](https://pherrite.com)). **Release:** 0.4.0 public beta. **Target:** OrcaSlicer 2.5.x with the Python plugin system (developed and tested on 2.5.2).
 
-[Subscribe on the Orca Plugin Hub](https://cloud.orcaslicer.com/p/496ca816cf1f) · [Download the beta](https://github.com/aaronphifer/FitFix/releases) · [Report a bug](https://github.com/aaronphifer/FitFix/issues)
+[Subscribe on the Orca Plugin Hub](https://cloud.orcaslicer.com/p/496ca816cf1f) · [FitFix Pro ($19 Early Access)](https://pherrite.com/fitfix) · [Download the beta](https://github.com/pherritelabs/FitFix/releases) · [Report a bug](https://github.com/pherritelabs/FitFix/issues)
 
 ![Actual test-fixture geometry before and after a pocket resize](assets/fitfix-comparison.png)
 
@@ -82,6 +82,10 @@ One printable volume and one instance, up to 150,000 triangles. Threads, tapers,
 There is no fixed diameter-change cap. FitFix rejects collapsed/reversed triangles, an expanded outside envelope, or less than **0.25 mm of sampled wall/floor clearance**. These are sampled checks, not a complete self-intersection or strength analysis. Inspect the result and slice before printing.
 
 Coupon-specific input bounds are 1–30 mm nominal diameter, 0.25–20 mm nominal depth, and 0.01–0.5 mm sample steps. Clearances are -2 to 5 mm; the printer offset is ±2 mm.
+
+## Need chamfers, Bambu/Prusa/Cura support, or >150k triangles?
+
+This OrcaSlicer plugin (**FitFix Core**) stays free and open source under AGPL-3.0. If you hit chamfered/countersunk holes, coupled counterbores, off-axis bores, external pegs, multi-part `.3mf` batches, or work in **Bambu Studio, PrusaSlicer, or Cura** across Windows, macOS, or Linux, check out the standalone **[FitFix Pro](https://pherrite.com/fitfix)** desktop app ($19 early-bird / $29 regular one-time, 100% offline deterministic math).
 
 ## Updates and saved data
 

@@ -126,6 +126,7 @@ table{width:100%;border-collapse:collapse;margin-top:6px}th,td{text-align:left;p
 </section>
 <aside class="panel" aria-label="Fit the hole">
  <div id="status" role="status" aria-live="polite">Connecting to OrcaSlicer…</div>
+ <p id="proSkipHint" class="hint" hidden>Skipped beveled, angled, or heavy-mesh openings? <a href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">FitFix Pro</a> handles chamfers, coupled counterbores, off-axis bores, pegs, and multi-part 3MFs across Bambu, Prusa, Cura &amp; Orca ($19 early-bird).</p>
 
  <section class="card" id="holesCard" hidden><h2 id="holesTitle">Holes</h2>
   <div id="holeList" role="listbox" aria-label="Holes on this part"></div>
@@ -203,8 +204,9 @@ table{width:100%;border-collapse:collapse;margin-top:6px}th,td{text-align:left;p
    <p>Straight round holes, through or flat-bottom pockets, that line up with the part's X, Y or Z axis, including coarse 5-sided and up polygons. Sizes are measured across the flats: the largest round part that fits. A 6-sided pocket fits a nut; a screw sets only the diameter and keeps the hole's depth.</p>
    <p>Not yet: threads, chamfered or countersunk edges, tapers, partial circles, painted or multi-part models, and non-uniform scaling. One printable part and instance, up to 150,000 triangles.</p>
    <p>FitFix only moves the hole walls and pocket floors you choose. It refuses a change that would flip a triangle, grow the outside of the part, or leave less than 0.25 mm of sampled wall or floor. That is a sampled check, not a full strength analysis. Inspect the result and slice before printing. Everything runs locally; FitFix never sends print commands.</p>
+   <p>Need standalone cross-slicer support (Bambu Studio, PrusaSlicer, Cura, OrcaSlicer), chamfers, coupled counterbores, off-axis holes, or &gt;150k-triangle 3MF batches? <a href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">See FitFix Pro by Pherrite Labs</a>.</p>
   </details>
-  <details id="license"><summary>About FitFix · source and license</summary><p>Copyright © 2026 Aaron Phifer. Licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). You may redistribute and modify FitFix under those terms. Provided without warranty.</p><p><a href="https://github.com/aaronphifer/FitFix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Source code and releases</a> · <a href="https://github.com/aaronphifer/FitFix/issues" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Report a bug</a></p><pre>@@FITFIX_LICENSE@@</pre></details>
+  <details id="license"><summary>About FitFix · source and license</summary><p>Copyright © 2026 Aaron Phifer · Pherrite Labs. Licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). You may redistribute and modify FitFix under those terms. Provided without warranty.</p><p><a href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">FitFix Pro &amp; Roadmap</a> · <a href="https://github.com/pherritelabs/FitFix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Source code and releases</a> · <a href="https://github.com/pherritelabs/FitFix/issues" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Report a bug</a></p><pre>@@FITFIX_LICENSE@@</pre></details>
  </nav>
 </aside>
 </div>

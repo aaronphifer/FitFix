@@ -106,7 +106,7 @@ function confirmDiscard(){if(!S.plan.size||(S.parts[S.objectId]||{}).sentVersion
  try{return window.confirm('Discard the changes you have not sent yet?');}catch(e){return true;}}
 function resetPart(){S.data=null;S.chosen=-1;S.editor=null;S.plan.clear();S.excluded.clear();S.valid=false;S.modelPath='';S.shownCompare=false;
  S.changedHoles=[];S.sideCount=0;S.planVersion++;clearTimeout(S.previewTimer);S.queue=S.queue.filter(q=>q.command!=='preview');
- viewer.invalidate();viewMode('original');renderAll();}
+ $('proSkipHint').hidden=true;viewer.invalidate();viewMode('original');renderAll();}
 function scanPart(){if(!S.objectId)return;resetPart();$('emptyStage').hidden=false;$('emptyStage').textContent='Finding holes…';send({command:'scan',object_id:S.objectId});}
 
 /* ---------- hole selection and editing ---------- */
@@ -342,6 +342,7 @@ window.orca.onMessage(function(m){
    const n=m.features.length;S.parts[S.objectId]={...(S.parts[S.objectId]||{}),holes:n};
    viewer.setMesh(m.mesh);$('wire').checked=viewer.wire;viewMode('original');$('emptyStage').hidden=!!n;
    const skip=skippedLine(m.skipped);
+   $('proSkipHint').hidden=!skip;
    if(!n)$('emptyStage').textContent=skip?`No holes FitFix can change. ${skip}`:'No straight round holes or flat-bottom pockets found. Holes need to line up with the part\'s X, Y or Z axis.';
    status(n?`${n} ${n===1?'hole':'holes'} found. Click one to fit it.${skip?' '+skip:''}`:(skip?`No holes FitFix can change. ${skip}`:'No supported holes found on this part.'),!n);
    S.chosen=-1;if(n===1)choose(0);else renderAll();
