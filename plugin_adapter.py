@@ -28,12 +28,12 @@ _preload_lazy_modules()
 
 def object_reason(obj):
     if obj.volume_count()!=1 or obj.instance_count()!=1:
-        return 'needs one part and one instance'
+        return 'select a single printable part with one instance'
     vol=obj.volume(0)
     if not vol.is_model_part():
         return 'not a printable part'
     if vol.facets_count()>MAX_FACES:
-        return f'over {MAX_FACES:,} triangles'
+        return f'over {MAX_FACES:,} triangles. Try simplifying a copy and scanning it again'
     for name in ['is_fdm_support_painted','is_seam_painted','is_mm_painted','is_fuzzy_skin_painted']:
         method=getattr(vol,name,None)
         if method and method():
@@ -41,7 +41,7 @@ def object_reason(obj):
     try:
         uniform_scale(np.asarray(obj.instance(0).matrix()) @ np.asarray(vol.matrix()))
     except FitFixError:
-        return 'nonuniform scaling'
+        return 'nonuniform scaling. Apply the scale to a copy before editing'
     return ''
 
 
@@ -199,6 +199,10 @@ class FitFixSession:
                 with self.lock:
                     current=self.generation==generation and self.sink is sink
                     if current:
+                        # Only current, clean scans may consume the introduction.
+                        # Use the already-resolved path, never call host APIs here.
+                        if command=='scan' and reply.get('features') and not reply.get('skipped') and not reply.get('error'):
+                            reply['show_pro_introduction']=claim_introduction(self.export_folder)
                         for key,value in updates.items():setattr(self,key,value)
                         self.busy=False
                 if current:sink({'command':command,**reply})
@@ -441,6 +445,7 @@ class FitFixCapability(FitFixSession,orca.script.ScriptPluginCapabilityBase):
             self.panel.show()
             return orca.ExecutionResult.success('FitFix is open.')
         self.export_folder=resolve_export_folder()
+        prepare_introduction(self.export_folder)
         self.panel=orca.host.ui.create_window(html=PAGE,title='FitFix · circular hole adjustments',
                   width=1040,height=880,on_message=self.on_message,on_close=self.on_close)
         self.sink=self.panel.post
@@ -459,6 +464,56 @@ WELCOME_FILE='fitfix-welcome.json'
 TAB_ICON_FILE='fitfix-tab-icon.svg'
 # 20x20 line icon in the style of Orca's own tab icons: an insert above a holed part.
 TAB_ICON_SVG='<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 20 20"><path d="M1.5,12l7.776,3.888a.5.5,0,0,0,.448,0L17.5,12,9.724,8.112a.5.5,0,0,0-.448,0Z" style="fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round"/><path d="M1.5,12v2.5l7.776,3.888a.5.5,0,0,0,.448,0L17.5,14.5V12" style="fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round"/><ellipse cx="9.5" cy="12" rx="3" ry="1.5" style="fill:none;stroke:#fff"/><ellipse cx="9.5" cy="2.75" rx="2" ry="1" style="fill:none;stroke:#fff"/><path d="M7.5,2.75v3.5a2,1,0,0,0,4,0v-3.5" style="fill:none;stroke:#fff;stroke-linecap:round;stroke-linejoin:round"/></svg>'
+
+
+INTRO_FILE='fitfix-pro-introduction.json'
+_INTRO_ID='fitfix-pro-introduction'
+_intro_lock=threading.Lock()
+
+
+def _returning_installation(root):
+    """The old welcome receipt is the only evidence of a pre-0.4.2 install."""
+    try:
+        welcome=json.loads((root/WELCOME_FILE).read_text(encoding='utf-8'))
+        version=welcome.get('shown_version') if isinstance(welcome,dict) else None
+        fields=version.split('.') if isinstance(version,str) else []
+        if len(fields)!=3 or not all(x.isascii() and x.isdigit() for x in fields):
+            return False
+        return tuple(map(int,fields)) < (0,4,2)
+    except (OSError,ValueError,RecursionError):
+        return False
+
+
+def prepare_introduction(folder):
+    """Run before the free welcome is created. Never reset a saved decision."""
+    if folder is None:return
+    with _intro_lock:
+        try:
+            root=folder.parent
+            marker=root/INTRO_FILE
+            if marker.exists():return
+            state='pending' if _returning_installation(root) else 'ineligible'
+            atomic_json(marker,{'schema_version':1,'announcement_id':_INTRO_ID,
+                                'first_seen_version':VERSION,'state':state})
+        except (OSError,RuntimeError):
+            pass  # Optional UI must not interfere with fitting or request permissions.
+
+
+def claim_introduction(folder):
+    """Consume once, before display, sharing plugin storage across both UI modes."""
+    if folder is None:return False
+    with _intro_lock:
+        try:
+            marker=folder.parent/INTRO_FILE
+            data=json.loads(marker.read_text(encoding='utf-8'))
+            if not (isinstance(data,dict) and data.get('schema_version')==1
+                    and data.get('announcement_id')==_INTRO_ID and data.get('state')=='pending'
+                    and isinstance(data.get('first_seen_version'),str)):
+                return False
+            atomic_json(marker,{**data,'state':'shown'})
+            return True
+        except (OSError,ValueError,RuntimeError):
+            return False
 
 
 def _pages_base():
@@ -498,6 +553,7 @@ if _pages_base() is not None:
         def on_load(self):
             self._ensure_folder()
             self.sink=self.post_message
+            prepare_introduction(self.export_folder)
             self._welcome_once()
 
         def get_ui(self):
@@ -522,7 +578,7 @@ if _pages_base() is not None:
             try:
                 ui=orca.host.ui
                 ui.push_notification(ui.NotificationLevel.RegularNotificationLevel,
-                    'FitFix is ready. Open the FitFix tab next to Prepare and Preview to resize holes.')
+                    'FitFix is ready. Open the FitFix tab beside Prepare and Preview. Or choose Plugins from the main menu (File → Plugins on some builds).')
             except Exception:
                 return  # Older hosts or an early load: skip the hint, never fail loading.
             try:atomic_json(marker,{'shown_version':VERSION})

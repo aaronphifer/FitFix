@@ -4,10 +4,10 @@
 
 1. Subscribe to the same FitFix listing with the Orca Cloud account used in OrcaSlicer.
 2. Close the FitFix panel and save your project before an update.
-3. Open **File → Plugins → Refresh**. When the listing shows **Update available**, use its Update action.
+3. Choose **Plugins** from the main menu beside **File**, or **File → Plugins** on some builds. Click **Refresh**. When the listing shows **Update available**, use its Update action.
 4. Reopen FitFix and check the version shown in its panel.
 
-The creator publishes a higher three-part version, such as 0.3.3, on the existing listing with release notes. Subscribers keep the same subscription. FitFix does not download or execute its own updates. Orca handles installation and may ask for plugin permissions again after an update.
+The creator publishes a higher three-part version, such as 0.4.2, on the existing listing with release notes. Subscribers keep the same subscription. FitFix does not download or execute its own updates. Orca handles installation and may ask for plugin permissions again after an update.
 
 ## Manual installation
 
@@ -32,6 +32,12 @@ python tools/migrate_fit_settings.py /path/to/old/fitfix-printer.json /path/to/n
 ```
 
 Existing destination settings are backed up before replacement. The source is never modified. Unrelated destination keys and destination coupon history are retained.
+
+## What appears after updating to 0.4.2
+
+If the same installation saved a welcome before 0.4.2, FitFix can show one small introduction to the upcoming standalone app. It appears after a scan finds editable holes without skipping any openings. You can close it immediately. New installations get only the free welcome. The toolbar link and optional comparison in About remain available.
+
+FitFix records the decision in `fitfix-pro-introduction.json` in the plugin data folder, separately from your printer and coupon data. Each installation has its own record. Keep it in place during normal updates. A missing welcome, invalid history or unavailable storage suppresses the introduction. Opening FitFix and scanning parts make no marketing requests. The website opens only if you follow a link.
 
 ## Publishing an update
 

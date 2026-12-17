@@ -1,9 +1,9 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FitFix</title><style>
 :root{color-scheme:light dark;
  --bg:var(--orca-bg,#171c23);--fg:var(--orca-fg,#edf3fa);--muted:var(--orca-muted,#9fb0c1);--line:var(--orca-border,#334050);
- --accent:var(--orca-accent,#3dd4b6);--warm:#ffb46b;--bad:#ff977f;
+ --accent:color-mix(in srgb,var(--orca-accent,#00aa91) 45%,var(--fg));--warm:#ffb46b;--bad:#ff977f;
  --card:color-mix(in srgb,var(--bg) 92%,var(--fg) 8%);--field:color-mix(in srgb,var(--bg) 96%,var(--fg) 4%);
- --soft:color-mix(in srgb,var(--accent) 14%,transparent);--on-accent:#06231d}
+ --soft:color-mix(in srgb,var(--accent) 14%,transparent);--on-accent:var(--bg)}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--fg);font:13.5px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -28,7 +28,27 @@ input[type=checkbox]{width:auto;accent-color:var(--accent)}
 .partpick{display:flex;gap:6px;flex:1;min-width:220px;max-width:420px}
 .icon{padding:6px 8px;line-height:0}.icon svg{width:16px;height:16px}
 .views{display:flex;gap:4px}.views button{font-size:12px;padding:5px 10px}
-.tag{font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:3px 8px;margin-left:auto}
+.tag{font-size:10.5px;color:var(--muted);border:1px solid var(--line);border-radius:20px;padding:3px 8px}
+/* Keep the studio link secondary to editing controls in either Orca theme. */
+:root{--pro-ink:color-mix(in srgb,var(--fg) 74%,#8970ed);--pro-line:color-mix(in srgb,#a192df 36%,var(--line))}
+#explorePro,#proIntroLink{display:inline-flex;align-items:center;justify-content:center;gap:5px;white-space:nowrap;font-size:12.5px;font-weight:600;text-decoration:none;padding:0 10px;min-height:31px;border-radius:8px;border:1px solid var(--pro-line);background:color-mix(in srgb,#ac98ff 9%,transparent);color:var(--pro-ink);transition:background .15s}
+#explorePro{margin-left:auto}
+#explorePro:hover,#proIntroLink:hover{background:color-mix(in srgb,#ac98ff 17%,transparent)}
+#explorePro svg{width:13px;height:13px}
+@media(prefers-reduced-motion:reduce){#explorePro,#proIntroLink{transition:none}}
+#proIntroduction{margin:0 14px 2px;padding:10px 12px;display:flex;align-items:center;gap:14px;border-radius:10px;border:1px solid var(--pro-line);background:color-mix(in srgb,#ac98ff 6%,var(--card));font-size:12.5px}
+#proIntroduction p{margin:0}
+#proIntroduction .proTitle{color:var(--pro-ink);font-weight:650;font-size:14px}
+#proIntroduction .proActions{margin-left:auto;display:grid;justify-items:center;gap:4px}
+#proIntroduction .proPrice{font-size:11.5px;white-space:nowrap}
+#proIntroduction .proClose{align-self:flex-start;width:30px;height:30px;flex:none;padding:0;border-color:transparent;font-size:19px;line-height:1}
+#proIntroduction .proClose:hover{background:var(--field);border-color:var(--line)}
+@media(max-width:780px){
+ .partpick{max-width:none}.views{order:4;width:100%}
+ #proIntroduction{position:relative;display:block;padding-right:44px}
+ #proIntroduction .proActions{display:flex;gap:10px;flex-wrap:wrap;margin-top:6px}
+ #proIntroduction .proClose{position:absolute;right:7px;top:7px}
+}
 /* Two panes: 3D stage left, guided flow right */
 .main{flex:1;display:grid;grid-template-columns:minmax(0,1.25fr) minmax(330px,1fr);min-height:0}
 .stage{display:flex;flex-direction:column;min-height:0;padding:12px;gap:8px}
@@ -41,8 +61,18 @@ canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}canvas
 .badge.selected{background:var(--warm);border-color:#ffe0bf;color:#3a1d00}
 #viewLabels{pointer-events:none;position:absolute;left:0;right:0;bottom:10px;display:flex;justify-content:space-around;font-size:11.5px}
 #viewLabels span{padding:3px 9px;border-radius:20px;background:#101820db;border:1px solid #3f5164;color:#d9e4ee}
-#viewLabels .after{color:var(--accent)}
+#viewLabels .after{color:#80efda}
 .empty{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:#9fb0c1}
+#emptyStage{flex-direction:column;gap:10px}
+#emptyStage svg{width:44px;height:44px;color:#acc4df;opacity:.9}
+#emptyGuide{display:flex;flex-direction:column;align-items:center;gap:10px}
+#emptyStage .lead{font-size:15px;font-weight:650;color:#edf3fa;margin:0 0 6px}
+#emptyStage .sub{margin:0 auto 12px;color:#c2cedd;max-width:280px}
+#emptyGuide button.primary{background:#a4e6d8;color:#06231d}
+#emptyStage{background:#0e131a}
+#emptyStage.message{background:#0e131ae8}
+#emptyStage .hint{color:#bbc8d8}
+#emptyMessage{font-size:14px;font-weight:500;color:#e1ebf5;max-width:280px}
 #viewerError{position:absolute;left:12px;right:12px;top:12px;color:#ffd09e}
 .stagebar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .stagebar button{font-size:12px;padding:5px 9px}
@@ -99,7 +129,18 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:12px ui-monospace,monospace
 .field{margin-top:8px}
 .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 table{width:100%;border-collapse:collapse;margin-top:6px}th,td{text-align:left;padding:4px;font-size:12px}td input{padding:5px 6px}
-@media(max-width:780px){.main{display:block;overflow-y:auto}.stage{min-height:auto}.panel{overflow:visible;padding:0 12px 16px}.viewport{min-height:300px;flex:none;height:46vh}.stagebar .hint{display:none}.tag{display:none}}
+table.compare th,table.compare td{padding:5px 6px;border-bottom:1px solid var(--line)}
+table.compare th{color:var(--muted);font-weight:600}
+table.compare td:first-child{width:100%}
+#proUrl{user-select:text}
+table.compare td:not(:first-child){text-align:center;white-space:nowrap}
+#scanResult h2{margin:0 0 6px;color:var(--fg)}
+#skipDetails{margin:4px 0 8px}
+#scanSummary{margin:0 0 6px;color:var(--muted);font-size:12.5px}
+#skipList{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:3px}
+#skipList li{font-size:12px;color:var(--muted)}
+@media(max-width:1040px){.tag{display:none}}
+@media(max-width:780px){.main{display:block;overflow-y:auto}.stage{min-height:auto}.panel{overflow:visible;padding:0 12px 16px}.viewport{min-height:300px;flex:none;height:46vh}.stagebar .hint{display:none}}
 </style></head><body>
 <div class="app">
 <header class="top">
@@ -108,13 +149,39 @@ table{width:100%;border-collapse:collapse;margin-top:6px}th,td{text-align:left;p
   <button id="refresh" class="icon" title="Reload the parts on the plate" aria-label="Reload the parts on the plate"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
  <div class="views" role="group" aria-label="3D view"><button id="viewOriginal" aria-pressed="true">Original</button><button id="viewCorrected" aria-pressed="false" disabled>Corrected</button><button id="viewCompare" aria-pressed="false" disabled>Before / after</button></div>
  <span class="tag">PUBLIC BETA · @@FITFIX_VERSION@@</span>
+ <a id="explorePro" aria-label="Explore FitFix Pro (opens a website)" href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer">
+  <span>Explore Pro</span>
+  <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 11.5l7-7M6 4.5h5.5V10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+ </a>
 </header>
+<aside id="proIntroduction" aria-labelledby="introTitle" hidden>
+ <div>
+  <p class="proTitle" id="introTitle">Introducing FitFix Pro</p>
+  <p>Add and move holes, edit counterbores, and inspect hardware fit across your favorite slicers.</p>
+  <p class="hint">FitFix for OrcaSlicer stays free and open source.</p>
+ </div>
+ <div class="proActions">
+  <a id="proIntroLink" href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer">Explore FitFix Pro ↗</a>
+  <span class="proPrice">$19 at launch · One-time purchase</span>
+ </div>
+ <button id="dismissProIntroduction" class="proClose" aria-label="Dismiss introduction">×</button>
+</aside>
 <div class="main">
 <section class="stage" aria-label="3D model">
  <div class="viewport">
   <canvas id="modelView" width="900" height="560" tabindex="0" aria-label="Interactive 3D model. Click a numbered hole to select it. Drag to rotate, scroll to zoom, right-drag to pan. The hole list on the right offers the same choices."></canvas>
   <div id="badges"></div><div id="viewLabels"></div>
-  <div id="emptyStage" class="empty">Choose a part to see its holes.</div>
+  <div id="emptyStage" class="empty" hidden>
+   <div id="emptyGuide">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.5" stroke-dasharray="4 3"/><circle cx="12" cy="12" r="4" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M12 3v3m0 12v3M3 12h3m12 0h3" stroke="currentColor" stroke-width="1.5"/></svg>
+    <div>
+     <p class="lead">Ready to fit a hole?</p>
+     <p class="sub">Add a model to your plate, reload the parts here, then select a numbered hole.</p>
+     <button id="emptyReload" class="primary">Reload parts</button>
+    </div>
+   </div>
+   <div id="emptyMessage" hidden></div>
+  </div>
   <div id="viewerError" hidden></div>
  </div>
  <div class="stagebar">
@@ -126,9 +193,16 @@ table{width:100%;border-collapse:collapse;margin-top:6px}th,td{text-align:left;p
 </section>
 <aside class="panel" aria-label="Fit the hole">
  <div id="status" role="status" aria-live="polite">Connecting to OrcaSlicer…</div>
- <p id="proSkipHint" class="hint" hidden>Skipped beveled, angled, or heavy-mesh openings? <a href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">FitFix Pro</a> handles chamfers, coupled counterbores, off-axis bores, pegs, and multi-part 3MFs across Bambu, Prusa, Cura &amp; Orca ($19 early-bird).</p>
 
- <section class="card" id="holesCard" hidden><h2 id="holesTitle">Holes</h2>
+ <section class="card" id="holesCard" hidden>
+  <div id="scanResult" hidden>
+   <h2 id="holesTitle">Holes</h2>
+   <p id="scanSummary" hidden></p>
+  <details class="sub" id="skipDetails" hidden>
+   <summary>Why were these skipped?</summary>
+   <ul id="skipList"></ul>
+  </details>
+  </div>
   <div id="holeList" role="listbox" aria-label="Holes on this part"></div>
   <p id="featureInfo" class="hint"></p>
  </section>
@@ -204,9 +278,28 @@ table{width:100%;border-collapse:collapse;margin-top:6px}th,td{text-align:left;p
    <p>Straight round holes, through or flat-bottom pockets, that line up with the part's X, Y or Z axis, including coarse 5-sided and up polygons. Sizes are measured across the flats: the largest round part that fits. A 6-sided pocket fits a nut; a screw sets only the diameter and keeps the hole's depth.</p>
    <p>Not yet: threads, chamfered or countersunk edges, tapers, partial circles, painted or multi-part models, and non-uniform scaling. One printable part and instance, up to 150,000 triangles.</p>
    <p>FitFix only moves the hole walls and pocket floors you choose. It refuses a change that would flip a triangle, grow the outside of the part, or leave less than 0.25 mm of sampled wall or floor. That is a sampled check, not a full strength analysis. Inspect the result and slice before printing. Everything runs locally; FitFix never sends print commands.</p>
-   <p>Need standalone cross-slicer support (Bambu Studio, PrusaSlicer, Cura, OrcaSlicer), chamfers, coupled counterbores, off-axis holes, or &gt;150k-triangle 3MF batches? <a href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">See FitFix Pro by Pherrite Labs</a>.</p>
   </details>
-  <details id="license"><summary>About FitFix · source and license</summary><p>Copyright © 2026 Aaron Phifer · Pherrite Labs. Licensed under the GNU Affero General Public License, version 3 only (AGPL-3.0-only). You may redistribute and modify FitFix under those terms. Provided without warranty.</p><p><a href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">FitFix Pro &amp; Roadmap</a> · <a href="https://github.com/pherritelabs/FitFix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Source code and releases</a> · <a href="https://github.com/pherritelabs/FitFix/issues" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Report a bug</a></p><pre>@@FITFIX_LICENSE@@</pre></details>
+  <details id="license"><summary>About FitFix · Core &amp; Pro</summary>
+   <p><strong>FitFix Core · @@FITFIX_VERSION@@</strong><br>Free and open source for OrcaSlicer. FitFix Pro is an upcoming standalone desktop application.</p>
+   <table class="compare"><thead><tr><th>Feature</th><th>Core</th><th>Pro</th></tr></thead><tbody>
+    <tr><td>Straight round hole resizing</td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td></tr>
+    <tr><td>Magnet, insert, screw and nut presets</td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td></tr>
+    <tr><td>Fit-test coupons and local processing</td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td></tr>
+    <tr><td>Add holes and slots</td><td><span aria-hidden="true">—</span><span class="sr">Unavailable</span></td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td></tr>
+    <tr><td>Move existing holes</td><td><span aria-hidden="true">—</span><span class="sr">Unavailable</span></td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td></tr>
+    <tr><td>Edit stepped holes and chamfers</td><td><span aria-hidden="true">—</span><span class="sr">Unavailable</span></td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td></tr>
+    <tr><td>3D hardware previews and cutaways</td><td><span aria-hidden="true">—</span><span class="sr">Unavailable</span></td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td></tr>
+    <tr><td>Multipart workflows and standalone use</td><td><span aria-hidden="true">—</span><span class="sr">Unavailable</span></td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td></tr>
+   </tbody></table>
+   <p class="hint">FitFix Pro · $19 at launch, $29 at v1.0 · Pay once.</p>
+   <p><a id="proUrl" href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer" style="color:var(--pro-ink);word-break:break-all">https://pherrite.com/fitfix</a> · <button id="copyProUrl" class="link">Copy link</button></p>
+   <p>© 2026 Aaron Phifer · Pherrite Labs · AGPL-3.0-only</p>
+   <details><summary>Source and license</summary>
+    <p>You may redistribute and modify FitFix under the GNU Affero General Public License, version 3 only. Provided without warranty.</p>
+    <p><a href="https://github.com/pherritelabs/FitFix" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Source code and releases</a> · <a href="https://github.com/pherritelabs/FitFix/issues" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">Report a bug</a></p>
+    <pre>@@FITFIX_LICENSE@@</pre>
+   </details>
+  </details>
  </nav>
 </aside>
 </div>

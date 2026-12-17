@@ -12,16 +12,20 @@ const LABELS={objects:'Reading the parts on the plate…',scan:'Finding holes…
  export:'Saving the corrected copy…',send:'Sending to OrcaSlicer…',clearance:'Saving clearance…',offset:'Saving printer offset…',
  profile_save:'Saving fit profile…',profile_load:'Loading fit profile…',coupon_generate:'Making the fit test…',
  coupon_apply:'Saving your fit…',coupon_send:'Sending the fit test…'};
+const SKIP_REASON_LABEL={bevel:'Beveled, countersunk or tapered edge. Choose a straight-sided hole instead.',
+ partial:'Slot or partial circle. Choose a complete round hole instead.',
+ rim:'The opening does not meet a flat face cleanly. Its edge was left unchanged.'};
 
 const S={objects:[],objectId:'',parts:{},data:null,chosen:-1,editor:null,plan:new Map(),excluded:new Set(),
  presets:[],clearance:{},offset:0,setup:null,profiles:[],activeProfile:null,coupons:[],activeCoupon:null,newCoupon:false,
  sendAvailable:false,valid:false,modelPath:'',sendAfterExport:false,busy:false,inflight:null,queue:[],
- planVersion:0,inflightVersion:-1,previewTimer:0,shownCompare:false,changedHoles:[],sideCount:0,sideStep:0,contextEdited:false};
+ planVersion:0,inflightVersion:-1,previewTimer:0,shownCompare:false,changedHoles:[],sideCount:0,sideStep:0,contextEdited:false,
+ proIntroShown:false};
 
 if(!window.orca){$('status').textContent='Open this panel through the FitFix plugin in OrcaSlicer.';return;}
 
 /* ---------- messaging: one request at a time, newest request of a kind wins ---------- */
-function status(text,error=false){const el=$('status');el.textContent=text;el.className=error?'error':'';}
+function status(text,error=false){if(error)hideProIntroduction();const el=$('status');el.textContent=text;el.className=error?'error':'';}
 function request(command,make){
  if(S.busy){S.queue=S.queue.filter(q=>q.command!==command);S.queue.push({command,make});return;}
  const msg=make();if(!msg)return;
@@ -57,7 +61,6 @@ function clearanceFor(kind){return S.clearance[kind]||DEFAULT_CLEARANCE[kind]||{
 function savedFor(kind){return !!S.clearance[kind];}
 function context(){return {printer:$('fitPrinter').value.trim(),material:$('fitMaterial').value.trim(),nozzle:Number($('fitNozzle').value)||.4};}
 function contextShort(){const c=context();const cut=t=>t.length>16?t.slice(0,15)+'…':t;return c.printer||c.material?[cut(c.printer),cut(c.material),fmt(c.nozzle,1)].filter(Boolean).join(' · '):'Fit settings';}
-/* Matching holes: same type, facet count and diameter, and for pockets the same depth too. */
 function sameOpening(a,b){return a.pocket===b.pocket&&!!a.faceted===!!b.faceted&&(!a.faceted||a.sides===b.sides)&&Math.abs(a.diameter-b.diameter)<=.05&&(!a.pocket||Math.abs(a.depth-b.depth)<=.05);}
 function matches(){const f=feature();if(!f)return [];return S.data.features.map((g,i)=>i).filter(i=>i!==S.chosen&&sameOpening(S.data.features[i],f));}
 function nuttable(f){return !!f&&f.faceted&&f.sides===6;}
@@ -72,7 +75,6 @@ function suggest(f){
  if(!best)return {kind:'custom',presetId:'',d:f.diameter,h:f.pocket?f.depth:null};
  return {kind,presetId:best.id,d:f.diameter,h:f.pocket?f.depth:null};
 }
-/* The preset whose finished hole (size + clearance + offset) is closest to this hole. */
 function nearestPreset(kind,f){
  const list=S.presets.filter(p=>p.kind===kind);if(!list.length)return null;
  const target=p=>p.diameter+clearanceFor(kind).diameter+(S.offset||0);
@@ -96,6 +98,11 @@ function limitNote(f,d,h){
  return bits.join(' ');
 }
 
+/* ---------- empty stage ---------- */
+function showEmptyPlate(){$('emptyStage').classList.remove('message');$('emptyStage').hidden=false;$('emptyGuide').hidden=false;$('emptyMessage').hidden=true;}
+function setEmptyMessage(text){$('emptyStage').classList.add('message');$('emptyStage').hidden=false;$('emptyGuide').hidden=true;$('emptyMessage').hidden=false;$('emptyMessage').textContent=text;}
+function hideEmptyStage(){$('emptyStage').hidden=true;}
+
 /* ---------- part picker ---------- */
 function partLabel(o){if(o.reason)return `${o.name} — ${o.reason}`;const p=S.parts[o.id]||{};
  if(p.sent)return `${o.name} · ✓ sent`;if(p.holes!=null)return `${o.name} · ${p.holes} ${p.holes===1?'hole':'holes'}`;return o.name;}
@@ -106,8 +113,8 @@ function confirmDiscard(){if(!S.plan.size||(S.parts[S.objectId]||{}).sentVersion
  try{return window.confirm('Discard the changes you have not sent yet?');}catch(e){return true;}}
 function resetPart(){S.data=null;S.chosen=-1;S.editor=null;S.plan.clear();S.excluded.clear();S.valid=false;S.modelPath='';S.shownCompare=false;
  S.changedHoles=[];S.sideCount=0;S.planVersion++;clearTimeout(S.previewTimer);S.queue=S.queue.filter(q=>q.command!=='preview');
- $('proSkipHint').hidden=true;viewer.invalidate();viewMode('original');renderAll();}
-function scanPart(){if(!S.objectId)return;resetPart();$('emptyStage').hidden=false;$('emptyStage').textContent='Finding holes…';send({command:'scan',object_id:S.objectId});}
+ clearScanResult();hideProIntroduction();viewer.invalidate();viewMode('original');renderAll();}
+function scanPart(){if(!S.objectId)return;resetPart();setEmptyMessage('Finding holes…');send({command:'scan',object_id:S.objectId});}
 
 /* ---------- hole selection and editing ---------- */
 function choose(i){
@@ -151,7 +158,6 @@ function makePreview(){
 function renderAll(){renderParts();renderHoles();renderHardware();renderSize();renderPlan();renderCoupon();syncButtons();viewer.draw();}
 function renderHoles(){
  const card=$('holesCard'),list=$('holeList');list.replaceChildren();card.hidden=!S.data;if(!S.data)return;
- const n=S.data.features.length;$('holesTitle').textContent=n?`${n} ${n===1?'hole':'holes'} found`:'No holes found';
  S.data.features.forEach((f,i)=>{const b=document.createElement('button');b.className='hole'+(S.plan.has(i)?' planned':'');b.setAttribute('role','option');
   b.setAttribute('aria-selected',String(i===S.chosen));
   const num=document.createElement('span');num.className='num';num.textContent=String(i+1);
@@ -162,7 +168,6 @@ function renderHoles(){
  if(f){const bits=[];if(f.pocket&&f.floor_remaining!=null)bits.push(`${fmt(f.floor_remaining)} mm under the floor`);if(f.wall_clearance!=null)bits.push(`${fmt(f.wall_clearance)} mm to the nearest wall`);
   info=`Hole ${S.chosen+1}: ${f.pocket?'pocket':'through hole'} along local ${f.axis}${bits.length?' · '+bits.join(' · '):''}.`;
   if(f.faceted)info+=` ${f.sides}-sided: a round part fits Ø ${fmt(f.diameter)} mm across the flats (corners Ø ${fmt(f.corner_diameter)} mm).`;}
- else if(n)info='Click a hole on the model or in this list.';
  $('featureInfo').textContent=info;
 }
 function renderHardware(){
@@ -203,7 +208,7 @@ function renderPlan(){
   const p=presetById(e.editor.presetId);span.textContent=`Hole ${i+1} → ${sizeText(e.diameter,e.depth)}${e.editor.kind!=='custom'&&p?` · ${p.label}`:''}`;
   const rm=document.createElement('button');rm.textContent='Remove';rm.setAttribute('aria-label',`Remove hole ${i+1} from this copy`);
   rm.onclick=()=>{S.plan.delete(i);if(i!==S.chosen)S.excluded.add(i);planChanged();};li.append(span,rm);list.appendChild(li);}
- $('actions').hidden=!S.data;$('sendHint').hidden=!S.data;
+ $('actions').hidden=$('sendHint').hidden=!S.data||!S.data.features.length;
 }
 
 /* ---------- fit-test coupons ---------- */
@@ -228,10 +233,43 @@ function renderCoupon(){
  $('sendCoupon').hidden=!S.sendAvailable;$('couponStep1').textContent=S.sendAvailable?'Send the test to a plate and print it.':'Import the test file (copy its path) and print it.';
  $('couponInfo').textContent=`Fit test for the ${p?p.label:'hardware'} · ${coupon.context.printer} · ${coupon.context.material}. Clearance is what gets saved; the pocket depth stays fixed.`;
  const box=$('couponSamples');box.replaceChildren();
- for(const row of coupon.samples){const b=document.createElement('button');b.innerHTML=`<b>${row.number}</b>Ø ${fmt(row.diameter)}`;
+ for(const row of coupon.samples){const b=document.createElement('button');
+  const num=document.createElement('b');num.textContent=String(row.number);
+  b.appendChild(num);b.appendChild(document.createTextNode(`Ø ${fmt(row.diameter)}`));
   b.setAttribute('aria-label',`Pocket ${row.number} (${row.number} raised ${row.number===1?'bar':'bars'}), Ø ${fmt(row.diameter)} mm: this one fit best`);
   b.disabled=S.busy;b.onclick=()=>send({command:'coupon_apply',id:coupon.id,number:row.number});box.appendChild(b);}
 }
+
+/* ---------- scan result ---------- */
+function renderScanResult(m){
+ const box=$('scanResult'),summary=$('scanSummary'),details=$('skipDetails'),list=$('skipList');
+ const n=(m.features&&m.features.length)||0;const skipped=m.skipped||[];
+ $('holesTitle').textContent=n?`${n} editable ${n===1?'hole':'holes'}`:'No editable holes';
+ summary.hidden=!skipped.length;
+ summary.textContent=skipped.length?`${skipped.length} ${skipped.length===1?'opening':'openings'} left unchanged`:'';
+ details.open=false;
+ if(skipped.length){
+  details.hidden=false;
+  const groups=new Map();
+  for(const s of skipped){
+   const reason=s.reason||'';
+   const label=Object.hasOwn(SKIP_REASON_LABEL,reason)?SKIP_REASON_LABEL[reason]:(s.text||'Unsupported opening');
+   groups.set(label,(groups.get(label)||0)+1);
+  }
+  list.replaceChildren();
+  for(const [label,count] of groups){
+   const li=document.createElement('li');
+   li.textContent=`${count} × ${label}`;
+   list.appendChild(li);
+  }
+ }else{details.hidden=true;list.replaceChildren();}
+ box.hidden=false;
+}
+function clearScanResult(){$('scanResult').hidden=true;$('skipDetails').hidden=true;$('scanSummary').textContent='';$('skipList').replaceChildren();}
+
+/* ---------- pro introduction ---------- */
+function showProIntroduction(){if(S.proIntroShown)return;S.proIntroShown=true;$('proIntroduction').hidden=false;}
+function hideProIntroduction(){$('proIntroduction').hidden=true;}
 
 /* ---------- fit settings ---------- */
 function renderClearanceTable(){const body=$('clearanceTable');body.replaceChildren();
@@ -262,13 +300,19 @@ function autoProfile(){const c=context(),key=p=>[p.printer.toLowerCase(),p.mater
 
 /* ---------- buttons ---------- */
 function syncButtons(){
- const scanning=S.busy&&S.inflight==='scan';
+ const scanning=S.busy&&['scan','objects','export','send'].includes(S.inflight);
+ // A new part or a changed plan has no current clearance report or saved copy.
+ $('result').hidden=!S.valid;
+ $('viewCorrected').disabled=$('viewCompare').disabled=!S.valid;
+ if(!S.modelPath){$('exported').hidden=true;$('paths').textContent='';}
+ $('emptyReload').disabled=scanning;
  $('refresh').disabled=scanning;$('object').disabled=scanning;
  const ready=S.valid&&S.plan.size>0&&!S.busy;
  $('sendModel').disabled=!ready||!S.sendAvailable;$('export').disabled=!ready;
  $('sendModel').hidden=!S.sendAvailable;
- $('sendModel').textContent=(S.parts[S.objectId]||{}).sentVersion===S.planVersion?'Send another copy':'Send to plate';
- $('sendHint').textContent=!S.plan.size?'Pick a hole and a size to make a corrected copy.':S.sendAvailable?'Select the destination plate in OrcaSlicer first. Your original part stays unchanged.':'Save the file, then import it with File → Import.';
+ const sent=(S.parts[S.objectId]||{}).sentVersion===S.planVersion;
+ $('sendModel').textContent=sent?'Send another copy':'Send to plate';
+ $('sendHint').textContent=!S.plan.size?'Pick a hole and a size to make a corrected copy.':sent?'Check the plate before slicing. Move the copy if it overlaps the original.':S.sendAvailable?'Select the destination plate in OrcaSlicer first. Your original part stays unchanged.':'Save the file, then import it with File → Import.';
  $('focusHole').disabled=S.chosen<0;$('focusChanged').disabled=S.changedHoles.length<2||!viewer.proposed;$('nextSide').disabled=S.sideCount<2;
  for(const b of $('couponSamples').querySelectorAll('button'))b.disabled=S.busy;
  $('sendCoupon').disabled=S.busy;
@@ -276,7 +320,10 @@ function syncButtons(){
 
 /* ---------- events ---------- */
 $('object').onchange=()=>{const next=$('object').value;if(next===S.objectId)return;if(!confirmDiscard()){$('object').value=S.objectId;return;}S.objectId=next;scanPart();};
-$('refresh').onclick=()=>{if(!confirmDiscard())return;resetPart();send({command:'objects'});};
+$('refresh').onclick=()=>{if(!confirmDiscard())return;resetPart();setEmptyMessage('Reading parts…');send({command:'objects'});};
+$('emptyReload').onclick=$('refresh').onclick;
+$('dismissProIntroduction').onclick=hideProIntroduction;
+$('proIntroLink').onclick=hideProIntroduction;
 for(const b of document.querySelectorAll('.kinds button'))b.onclick=()=>setKind(b.dataset.kind);
 $('preset').onchange=()=>{if(!S.editor)return;S.editor.presetId=$('preset').value;S.newCoupon=false;S.activeCoupon=null;commit();};
 $('customD').oninput=()=>{if(!S.editor)return;S.editor.d=Number($('customD').value);commit();};
@@ -292,6 +339,7 @@ $('fitBadge').onclick=()=>{$('fitTools').open=true;$('fitTools').scrollIntoView(
 $('sendModel').onclick=()=>{if(!S.valid)return;if(S.modelPath)send({command:'send'});else{S.sendAfterExport=true;send({command:'export'});}};
 $('export').onclick=()=>{if(!S.valid)return;S.sendAfterExport=false;send({command:'export'});};
 $('copyPath').onclick=()=>copyText(S.modelPath,$('copyPath'),'Model path copied');
+$('copyProUrl').onclick=()=>copyText('https://pherrite.com/fitfix',$('copyProUrl'),'Link copied');
 $('fitModel').onclick=()=>viewer.fitModel();
 $('focusHole').onclick=()=>{if(S.chosen>=0){viewer.select(S.chosen);viewer.focus();$('focusChanged').setAttribute('aria-pressed','false');}};
 $('focusChanged').onclick=showChanged;
@@ -314,7 +362,7 @@ $('saveProfile').onclick=()=>{const clearance={};for(const k of FIT_KINDS)cleara
 $('loadProfile').onclick=()=>{if($('fitProfile').value)send({command:'profile_load',id:$('fitProfile').value});};
 async function copyText(text,button,done){try{if(navigator.clipboard&&navigator.clipboard.writeText)await navigator.clipboard.writeText(text);
  else{const t=document.createElement('textarea');t.value=text;document.body.appendChild(t);t.select();const ok=document.execCommand('copy');t.remove();if(!ok)throw Error('clipboard');}
- button.textContent=done;}catch(e){status('This window blocked the clipboard. Select the path and copy it by hand.',true);}}
+  button.textContent=done;}catch(e){status('This window blocked the clipboard. Select the text and copy it by hand.',true);}}
 
 /* ---------- replies ---------- */
 window.orca.onMessage(function(m){
@@ -323,7 +371,7 @@ window.orca.onMessage(function(m){
   if(m.error){
    if(command==='export')S.sendAfterExport=false;
    if(command==='preview'){if(S.inflightVersion===S.planVersion){S.valid=false;$('result').hidden=true;viewer.invalidate();viewMode('original');}}
-   if(command==='scan'){$('emptyStage').hidden=false;$('emptyStage').textContent=m.error;}
+   if(command==='scan'||command==='objects'){clearScanResult();setEmptyMessage(m.error);}
    status(m.error,true);renderAll();return;}
   if(command==='objects'){
    S.sendAvailable=!!m.send_available;if(m.presets&&!S.presets.length)S.presets=m.presets;
@@ -333,30 +381,39 @@ window.orca.onMessage(function(m){
    S.objects=m.objects||[];
    if(!S.objects.some(o=>String(o.id)===S.objectId&&!o.reason)){const first=S.objects.find(o=>!o.reason);S.objectId=first?String(first.id):'';}
    renderAll();
-   if(S.objectId)scanPart();
-   else{$('emptyStage').hidden=false;$('emptyStage').textContent=S.objects.length?'None of the parts on the plate can be changed. Each needs to be one unpainted part.':'Add a part to the plate, then reload.';
-    status(S.objects.length?'No supported parts on the plate.':'No parts on the plate yet.',!S.objects.length?false:true);}
+   if(S.objectId){scanPart();}
+   else{
+    clearScanResult();hideProIntroduction();
+    if(!S.objects.length){showEmptyPlate();status('No parts on the plate yet.');}
+    else{
+     const reason=S.objects.length===1?S.objects[0].reason:'Check the part list for details.';
+     setEmptyMessage('Choose a single, unpainted part with uniform scaling.');
+     status('No supported parts on the plate. '+reason.charAt(0).toUpperCase()+reason.slice(1),true);
+    }
+   }
   }
   else if(command==='scan'){
    S.data=m;if(m.presets&&!S.presets.length)S.presets=m.presets;
    const n=m.features.length;S.parts[S.objectId]={...(S.parts[S.objectId]||{}),holes:n};
-   viewer.setMesh(m.mesh);$('wire').checked=viewer.wire;viewMode('original');$('emptyStage').hidden=!!n;
-   const skip=skippedLine(m.skipped);
-   $('proSkipHint').hidden=!skip;
-   if(!n)$('emptyStage').textContent=skip?`No holes FitFix can change. ${skip}`:'No straight round holes or flat-bottom pockets found. Holes need to line up with the part\'s X, Y or Z axis.';
-   status(n?`${n} ${n===1?'hole':'holes'} found. Click one to fit it.${skip?' '+skip:''}`:(skip?`No holes FitFix can change. ${skip}`:'No supported holes found on this part.'),!n);
+   viewer.setMesh(m.mesh);$('wire').checked=viewer.wire;viewMode('original');
+   if(!n){setEmptyMessage('Choose a part with straight round holes or flat-bottom pockets aligned with X, Y or Z.');}
+   else{hideEmptyStage();}
+   renderScanResult(m);
+   if(n&&m.show_pro_introduction===true&&!(m.skipped&&m.skipped.length)){showProIntroduction();}
+   else{hideProIntroduction();}
+   status(n===1?'Choose hardware or enter a custom size.':n?'Select a numbered hole to fit your hardware.':'No supported holes found on this part.');
    S.chosen=-1;if(n===1)choose(0);else renderAll();
   }
   else if(command==='preview'){
    if(S.inflightVersion!==S.planVersion){renderAll();return;}  // The plan changed while this ran; a newer preview is queued.
    const r=m.report,changes=r.changes||[r],skipped=r.skipped||[];
    viewer.setProposed(m.mesh);S.valid=true;S.modelPath='';$('result').hidden=false;
-   $('viewCorrected').disabled=false;$('viewCompare').disabled=false;
    if(changes.length===1){$('diameterLabel').textContent=`Hole ${changes[0].feature+1}`;$('diameter').textContent=`Ø ${fmt(changes[0].old_diameter)} → ${fmt(changes[0].target_diameter)}`;}
    else{$('diameterLabel').textContent='Holes';$('diameter').textContent=`${changes.length} changed`;}
    const floors=changes.filter(c=>c.pocket);$('floorLeft').textContent=floors.length?rangeMm(floors.map(c=>c.sampled_floor_clearance)):'Through';
    $('wallLeft').textContent=rangeMm(changes.map(c=>c.sampled_wall_clearance));
    $('skipNotice').hidden=!skipped.length;$('skipNotice').textContent=skipped.length?'Left unchanged: '+skipped.map(s=>`hole ${s.feature+1}: ${s.error}`).join(' '):'';
+   if(skipped.length)hideProIntroduction();
    let detail=`${r.changed_vertices.toLocaleString()} vertices moved; no triangles added or removed. Closed-mesh and orientation checks passed, the outside of the part is unchanged, and every other vertex is exactly where it was. Teal marks the triangles this copy touches.`;
    if(r.unchanged_openings)detail+=` ${r.unchanged_openings} hole(s) were already this size.`;
    if(changes.some(c=>c.sides&&c.corner_diameter_after))detail+=' Faceted holes are sized across their flats; their corners move out by the same factor.';
@@ -370,12 +427,10 @@ window.orca.onMessage(function(m){
   }
   else if(command==='export'){
    S.modelPath=m.paths['3mf'];$('paths').textContent=S.modelPath;$('copyPath').textContent='Copy model path';$('exported').hidden=S.sendAfterExport;
-   if(S.sendAfterExport){S.sendAfterExport=false;send({command:'send'});}else status('Copy saved. Import it with File → Import, or use Send to plate.');
-  }
+   if(S.sendAfterExport){S.sendAfterExport=false;send({command:'send'});}else status('Copy saved. Import it with File → Import, or use Send to plate.');}
   else if(command==='send'){
    S.parts[S.objectId]={...(S.parts[S.objectId]||{}),sent:true,sentVersion:S.planVersion};
-   status('Sent to OrcaSlicer. Check the selected plate for the corrected copy. Your original part is unchanged.');renderAll();
-  }
+   status('Sent to OrcaSlicer. Check the selected plate for the corrected copy. Your original part is unchanged.');renderAll();}
   else if(command==='clearance'){S.activeProfile=null;renderProfiles();status(`Clearance saved for ${KIND_LABEL[m.kind].toLowerCase()}s: ${fmt(m.diameter)} mm.`);}
   else if(command==='offset'){S.activeProfile=null;renderProfiles();status(`Printer offset saved: ${fmt(m.diameter_offset)} mm.`);}
   else if(command==='profile_save'||command==='profile_load'){syncFitState(m);if(m.profile){useProfile(m.profile);fillContext(m.profile,true);}
@@ -389,9 +444,6 @@ window.orca.onMessage(function(m){
  }catch(e){S.valid=false;status('FitFix could not show that result: '+e.message,true);renderAll();}
  flush();
 });
-function skippedLine(list){if(!Array.isArray(list)||!list.length)return '';const counts=new Map();for(const s of list)counts.set(s.text,(counts.get(s.text)||0)+1);
- return 'Skipped '+[...counts].map(([text,n])=>`${n} with ${text}`).join(', ')+' (not supported yet).';}
-
 viewMode('original');renderClearanceTable();renderAll();
 send({command:'objects'});
 })();

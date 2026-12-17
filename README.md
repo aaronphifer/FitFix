@@ -4,9 +4,9 @@
 
 Make hardware fit on the first print. FitFix resizes round holes and flat-bottom pockets inside OrcaSlicer for magnets, heat-set inserts, nuts and screws, shows the real before/after mesh, and sends a separate corrected copy to your plate. Five-sample fit-test coupons find the clearance that works on your printer, filament and nozzle.
 
-**Author:** Aaron Phifer ([Pherrite Labs](https://pherrite.com)). **Release:** 0.4.1 public beta. **Target:** OrcaSlicer 2.5.x with the Python plugin system (developed and tested on 2.5.2).
+**Author:** Aaron Phifer ([Pherrite Labs](https://pherrite.com)). **Version:** 0.4.2 public beta. **Target:** OrcaSlicer 2.5.x with the Python plugin system (developed and tested on 2.5.2).
 
-[Subscribe on the Orca Plugin Hub](https://cloud.orcaslicer.com/p/496ca816cf1f) · [FitFix Pro ($19 Early Access)](https://pherrite.com/fitfix) · [Download the beta](https://github.com/pherritelabs/FitFix/releases) · [Report a bug](https://github.com/pherritelabs/FitFix/issues)
+[Subscribe on the Orca Plugin Hub](https://cloud.orcaslicer.com/p/496ca816cf1f) · [FitFix Pro early-access waitlist](https://pherrite.com/fitfix) · [Download the beta](https://github.com/pherritelabs/FitFix/releases) · [Report a bug](https://github.com/pherritelabs/FitFix/issues)
 
 ![Actual test-fixture geometry before and after a pocket resize](assets/fitfix-comparison.png)
 
@@ -14,7 +14,7 @@ These illustrations show generated test geometry, not OrcaSlicer screenshots or 
 
 ## What it does
 
-- Opens as a **FitFix tab** next to Prepare and Preview (and still from File → Plugins).
+- Opens as a **FitFix tab** next to Prepare and Preview or from the Plugins menu.
 - Lists every part on the plate; pick one and FitFix finds its holes, numbered on the 3D model.
 - Finds through holes and flat-bottom pockets, including coarse 5-sided and up polygons from low-resolution or OpenSCAD exports. Sizes are measured **across the flats**: the largest round part that fits.
 - Suggests the hardware from the hole: a pocket gets the nearest magnet, a through hole the nearest screw, a 6-sided pocket the nearest nut. Heat-set inserts and custom sizes are one click away.
@@ -31,7 +31,7 @@ No model is sent to an AI or cloud service. Geometry processing and viewing run 
 
 | Item | Support |
 | --- | --- |
-| OrcaSlicer | 2.5.x with Python plugins; developed and tested on 2.5.2. The FitFix tab needs plugin pages; older builds still get File → Plugins |
+| OrcaSlicer | 2.5.x with Python plugins; developed and tested on 2.5.2. The FitFix tab needs plugin pages; older builds can use the Plugins menu |
 | Python dependency | NumPy `>=1.26,<3`, declared in the plugin metadata |
 | Windows | Corrected-copy and coupon handoff through the running Orca's file-open listener |
 | Linux | Handoff over the desktop session D-Bus socket (no external tools). OrcaSlicer asks once to allow the connection |
@@ -41,14 +41,16 @@ The `_any.py` filename means the file contains platform-neutral Python. Standalo
 
 ## Install
 
+Find **Plugins** in the main menu beside **File** on Linux 2.5.2, or under **File → Plugins** on builds with that layout.
+
 ### Plugin Hub
 
-Subscribe through [FitFix's Hub listing](https://cloud.orcaslicer.com/p/496ca816cf1f) and use the same Orca Cloud account in OrcaSlicer. Open **File → Plugins**, click **Refresh**, and activate FitFix. A **FitFix** tab appears next to Prepare and Preview. If you previously installed a local copy, read the [settings migration guide](docs/UPDATING.md) before switching identities.
+Subscribe through [FitFix's Hub listing](https://cloud.orcaslicer.com/p/496ca816cf1f) and use the same Orca Cloud account in OrcaSlicer. Open **Plugins**, click **Refresh**, and activate FitFix. A **FitFix** tab appears next to Prepare and Preview. If you previously installed a local copy, read the [settings migration guide](docs/UPDATING.md) before switching identities.
 
 ### Manual installation
 
 1. Download `fitfix_any.py` from this repository's release assets.
-2. Open **File → Plugins → Install local plugin** and select that file.
+2. Open **Plugins → Install local plugin** and select that file.
 3. Activate FitFix. Open the **FitFix** tab, or expand its entry and run **FitFix — resize circular holes**.
 
 Close an existing FitFix panel before updating. If Windows reports a locked plugin file, fully quit Orca before retrying. Keep your fit data and exports when replacing the code.
@@ -62,7 +64,7 @@ Close an existing FitFix panel before updating. If Windows reports a locked plug
 5. FitFix checks the corrected mesh automatically and shows the before/after view with the material left.
 6. Select the destination plate in OrcaSlicer, then press **Send to plate**. **Save file** writes a geometry-only 3MF, STL and JSON report for manual import instead. These copies do not carry supports, painting, material assignments or per-object settings.
 
-Send requests import; it does not confirm that Orca has finished placing the copy. Check the plate before using **Send another copy**. A timeout never retries automatically.
+Send requests import; it does not confirm that Orca has finished placing the copy. Check the plate before using **Send another copy**. The new copy may overlap the original. Move it clear or remove the original from the plate before slicing. A timeout never retries automatically.
 
 ## Find your fit with a test coupon
 
@@ -83,9 +85,11 @@ There is no fixed diameter-change cap. FitFix rejects collapsed/reversed triangl
 
 Coupon-specific input bounds are 1–30 mm nominal diameter, 0.25–20 mm nominal depth, and 0.01–0.5 mm sample steps. Clearances are -2 to 5 mm; the printer offset is ±2 mm.
 
-## Need chamfers, Bambu/Prusa/Cura support, or >150k triangles?
+## FitFix Core and FitFix Pro
 
-This OrcaSlicer plugin (**FitFix Core**) stays free and open source under AGPL-3.0. If you hit chamfered/countersunk holes, coupled counterbores, off-axis bores, external pegs, multi-part `.3mf` batches, or work in **Bambu Studio, PrusaSlicer, or Cura** across Windows, macOS, or Linux, check out the standalone **[FitFix Pro](https://pherrite.com/fitfix)** desktop app ($19 early-bird / $29 regular one-time, 100% offline deterministic math).
+This OrcaSlicer plugin stays free and open source under AGPL-3.0-only. All fitting, previews and calibration work locally.
+
+[FitFix Pro](https://pherrite.com/fitfix) is an upcoming standalone, offline desktop app for adding and moving holes, editing stepped holes and chamfers, and checking hardware in 3D. Planned one-time pricing is $19 at launch and $29 at v1.0. **Explore Pro** opens the website only when selected. If your OrcaSlicer build blocks links, open **About FitFix · Core & Pro** and copy the address.
 
 ## Updates and saved data
 
@@ -105,7 +109,7 @@ node test_viewer.js
 python release.py
 ```
 
-On Windows, use `.venv\\Scripts\\activate` to activate the environment. Build before running host tests: those load `dist/fitfix_any.py`. Build before running host tests: those load `dist/fitfix_any.py`. The Python suite covers geometry, host callbacks, storage, the plugin tab, Windows message routing, and the Linux D-Bus client (against a fake bus, plus a read-only check against the real session bus when one is available); `test_viewer.js` covers the viewer geometry helpers. Browser fixture checks use generated geometry and a stubbed Send, never a print command.
+On Windows, use `.venv\\Scripts\\activate` to activate the environment. Build first. The host tests load `dist/fitfix_any.py`. The Python suite covers geometry, host callbacks, storage, the plugin tab, Windows message routing, and the Linux D-Bus client (against a fake bus, plus a read-only check against the real session bus when one is available); `test_viewer.js` covers the viewer geometry helpers. Browser fixture checks use generated geometry and a stubbed Send, never a print command.
 
 For the fixture-only UI:
 

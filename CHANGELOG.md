@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 — Finding holes and getting started
+
+- The empty plate now explains how to load a part and includes **Reload parts**.
+- The hole list keeps the editable count visible. Expand **Why were these skipped?** for grouped reasons and practical next steps.
+- **Explore Pro** sits in the toolbar. **About FitFix · Core & Pro** has an optional comparison and a copyable link. Skipped openings, error messages and fitting instructions stay focused on the job.
+- Returning users with a saved welcome from an older version can see one dismissible introduction after a successful scan with editable holes and no skipped openings. New installations get the free welcome only.
+- Reloading a part clears the previous clearance report and comparison controls. After sending, check the plate for overlapping copies before slicing.
+- FitFix for OrcaSlicer stays free and open source. Geometry, safety limits, saved fits and export formats are unchanged.
+
 ## 0.4.1 — Pherrite Labs links & FitFix Pro early access
 
 - Updated repository and issue tracker links to `pherritelabs/FitFix`.

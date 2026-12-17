@@ -3,6 +3,7 @@
 """Local browser-only UI check using the real adapter with a mock Orca host.
 Uses only generated fixture geometry; it never connects to the installed app.
 """
+from types import SimpleNamespace
 import sys
 import argparse
 import json
@@ -20,9 +21,25 @@ parser.add_argument('--coarse',action='store_true',help='8-sided through hole, l
 parser.add_argument('--hex',action='store_true',help='M3 nut trap: 6-sided pocket, 5.5 mm across flats')
 parser.add_argument('--chamfer',action='store_true',help='Chamfered hole that FitFix skips with a reason')
 parser.add_argument('--mock-send','--mock-windows-send',dest='mock_send',action='store_true',help='Show and test Send using a stub; never sends to a real application')
+parser.add_argument('--empty',action='store_true',help='Show an empty plate')
+parser.add_argument('--oversize',action='store_true',help='Show an unsupported part')
+history=parser.add_mutually_exclusive_group()
+history.add_argument('--returning',action='store_true',help='Simulate an existing 0.4.1 installation')
+history.add_argument('--no-storage',action='store_true',help='Simulate unavailable settings storage')
 args=parser.parse_args()
 HostContractTests.setUpClass()
 host=HostContractTests();host.setUp()
+plugin=HostContractTests.plugin
+# HostContractTests uses a disposable directory. Replay the first launch
+# with the requested history, without touching any installed plugin.
+if args.returning:
+    (host.storage_root/plugin.INTRO_FILE).unlink(missing_ok=True)
+    (host.storage_root/plugin.WELCOME_FILE).write_text(json.dumps({'shown_version':'0.4.1'}))
+    plugin.prepare_introduction(host.cap.export_folder)
+elif args.no_storage:
+    host.cap.export_folder=None
+if args.empty:host.orca.host.model=lambda:SimpleNamespace(objects=lambda:[])
+if args.oversize:host.volume.facets_count=lambda:plugin.MAX_FACES+1
 if args.two_holes:
     from fixtures import two_holes
     host.v,host.f=two_holes();host.obj.name='Two-hole test bracket'
@@ -42,7 +59,6 @@ if args.hex:
 if args.chamfer:
     from fixtures import chamfered
     host.v,host.f=chamfered();host.obj.name='Chamfered hole'
-plugin=HostContractTests.plugin
 if args.mock_send:
     plugin.open_send_channel=lambda:None
     plugin.send_model_to_this_orca=lambda path,channel=None:{'requested':True,'mock':True}
@@ -69,5 +85,6 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self,*args):pass
 
 
+server=ThreadingHTTPServer(('127.0.0.1',args.port),Handler)
 print(f'FitFix fixture-only preview: http://127.0.0.1:{args.port}',flush=True)
-ThreadingHTTPServer(('127.0.0.1',args.port),Handler).serve_forever()
+server.serve_forever()

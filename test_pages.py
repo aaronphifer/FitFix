@@ -137,6 +137,115 @@ class PageTests(unittest.TestCase):
         self.assertIn('FitFix tab',self.notifications[0][1])
         self.assertTrue((self.storage_root/self.plugin.WELCOME_FILE).is_file())
 
+    def scan(self,page):
+        return self.request(page,{'command':'scan','object_id':'7'})
+
+    def upgrade(self,version='0.4.1'):
+        (self.storage_root/self.plugin.WELCOME_FILE).write_text(json.dumps({'shown_version':version}))
+
+    def test_new_install_only_gets_the_free_welcome(self):
+        page=self.new_page()
+        self.assertFalse(self.scan(page).get('show_pro_introduction'))
+        self.assertIn('File → Plugins',self.notifications[0][1])
+        self.assertNotIn('Pro',self.notifications[0][1])
+        self.assertFalse(self.scan(self.new_page()).get('show_pro_introduction'))
+        marker=json.loads((self.storage_root/self.plugin.INTRO_FILE).read_text())
+        self.assertEqual(marker['state'],'ineligible')
+
+    def test_upgrade_claims_once_across_rebuild_reload_and_future_versions(self):
+        from unittest.mock import patch
+        self.upgrade('0.4.0')
+        page=self.new_page()
+        self.assertTrue(self.scan(page)['show_pro_introduction'])
+        self.assertEqual(self.notifications,[])
+        self.request(page,{'command':'objects'})
+        self.assertFalse(self.scan(page).get('show_pro_introduction'))
+        self.callback(page.get_ui)
+        self.assertFalse(self.scan(page).get('show_pro_introduction'))
+        with patch.object(self.plugin,'VERSION','0.5.1'):
+            self.assertFalse(self.scan(self.new_page()).get('show_pro_introduction'))
+        self.assertEqual(json.loads((self.storage_root/self.plugin.INTRO_FILE).read_text())['state'],'shown')
+
+    def test_skip_and_failure_leave_returning_user_pending(self):
+        from fixtures import chamfered
+        self.upgrade()
+        page=self.new_page()
+        self.v,self.f=chamfered()
+        miss=self.scan(page)
+        self.assertTrue(miss['skipped'])
+        self.assertFalse(miss.get('show_pro_introduction'))
+        failure=self.request(page,{'command':'scan','object_id':'bad'})
+        self.assertIn('error',failure)
+        self.assertNotIn('FitFix Pro',failure['error'])
+        self.assertNotIn('show_pro_introduction',failure)
+        self.v,self.f=bracket()
+        self.assertTrue(self.scan(page)['show_pro_introduction'])
+
+    def test_no_intro_on_untrusted_history_or_bad_marker(self):
+        for version in ('0.4.2','1.0.0','broken',None,'0.4.1-beta'):
+            with self.subTest(version=version):
+                self.upgrade(version)
+                self.assertFalse(self.scan(self.new_page()).get('show_pro_introduction'))
+                (self.storage_root/self.plugin.INTRO_FILE).unlink(missing_ok=True)
+        self.upgrade()
+        marker=self.storage_root/self.plugin.INTRO_FILE
+        for text in ('{', '[]', '{"state":"pending"}', 'null'):
+            marker.write_text(text)
+            self.assertFalse(self.scan(self.new_page()).get('show_pro_introduction'))
+            self.assertEqual(marker.read_text(),text)
+
+    def test_unwritable_storage_does_not_block_scan_or_show_promotion(self):
+        from unittest.mock import patch
+        self.upgrade()
+        page=self.new_page()
+        with patch.object(self.plugin,'atomic_json',side_effect=PermissionError):
+            result=self.scan(page)
+            self.assertTrue(result['features'])
+            self.assertFalse(result.get('show_pro_introduction'))
+        self.assertFalse(self.plugin.claim_introduction(None))
+
+    def test_legacy_window_and_tab_share_introduction(self):
+        self.upgrade()
+        replies=[]
+        self.ui.create_window=lambda **kw:types.SimpleNamespace(post=replies.append)
+        legacy=self.plugin.FitFixCapability()
+        self.callback(legacy.execute)
+        page=self.new_page()
+        legacy.on_message({'command':'scan','object_id':'7'})
+        deadline=time.monotonic()+5
+        while not replies and time.monotonic()<deadline:time.sleep(.005)
+        self.assertTrue(replies[0]['show_pro_introduction'])
+        self.assertFalse(self.scan(page).get('show_pro_introduction'))
+
+    def test_concurrent_claims_show_one_introduction(self):
+        from concurrent.futures import ThreadPoolExecutor
+        self.upgrade()
+        page=self.new_page()
+        with ThreadPoolExecutor(max_workers=6) as pool:
+            claims=list(pool.map(self.plugin.claim_introduction,[page.export_folder]*12))
+        self.assertEqual(sum(claims),1)
+
+    def test_stale_scan_does_not_claim_introduction(self):
+        self.upgrade()
+        page=self.new_page()
+        gate=threading.Event()
+        def slow():
+            gate.wait(2)
+            return {'features':[{}],'skipped':[]},{}
+        from unittest.mock import patch
+        real_thread=threading.Thread
+        threads=[]
+        def tracked(**kwargs):
+            threads.append(real_thread(**kwargs))
+            return threads[-1]
+        with patch.object(threading,'Thread',tracked):
+            page.run_worker('scan',slow)
+            self.callback(page.get_ui)
+            gate.set()
+            threads[0].join(3)
+        self.assertEqual(page.messages,[])
+        self.assertTrue(self.scan(page)['show_pro_introduction'])
+
     def test_notification_failure_never_breaks_loading(self):
         def broken(*a,**k):raise RuntimeError('UI not ready')
         self.ui.push_notification=broken
