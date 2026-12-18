@@ -4,7 +4,7 @@
 
 Make hardware fit on the first print. FitFix resizes round holes and flat-bottom pockets inside OrcaSlicer for magnets, heat-set inserts, nuts and screws, shows the real before/after mesh, and sends a separate corrected copy to your plate. Five-sample fit-test coupons find the clearance that works on your printer, filament and nozzle.
 
-**Author:** Aaron Phifer ([Pherrite Labs](https://pherrite.com)). **Version:** 0.4.2 public beta. **Target:** OrcaSlicer 2.5.x with the Python plugin system (developed and tested on 2.5.2).
+**Author:** Aaron Phifer ([Pherrite Labs](https://pherrite.com)). **Version:** 0.4.3 public beta. **Target:** OrcaSlicer 2.5.x with the Python plugin system (developed and tested on 2.5.2).
 
 [Subscribe on the Orca Plugin Hub](https://cloud.orcaslicer.com/p/496ca816cf1f) · [FitFix Pro early-access waitlist](https://pherrite.com/fitfix) · [Download the beta](https://github.com/pherritelabs/FitFix/releases) · [Report a bug](https://github.com/pherritelabs/FitFix/issues)
 
@@ -79,7 +79,9 @@ An unfinished test is offered again the next time you pick the same hardware. Cl
 
 FitFix handles complete straight bores and flat-bottom pockets aligned with the part's original X, Y or Z axes, with 5 or more wall facets. Sizes are measured across the flats: a coarse polygon's corners move by the same factor. Walls with 45 or more facets count as round, so a finely tessellated CAD hole keeps its nominal size. A ring floor around a smaller screw hole can move without changing the screw diameter; editing both shared-rim diameters in one copy is refused. Holes match when they have the same type, facet count and diameter (within 0.05 mm), and pockets also need the same depth.
 
-One printable volume and one instance, up to 150,000 triangles. Threads, tapers, chamfered or countersunk edges, partial circles, painted models, assemblies, modifiers and nonuniform scaling are outside this beta's scope.
+A hole's wall may be tessellated irregularly: wall triangles that lean are accepted when every wall vertex lies on one cylinder. A chamfered, countersunk or rounded edge that is a surface of revolution around the hole moves out with the wall by the same amount, so it keeps its shape; the edge itself is not resized, and a pocket's depth counts from the outer face. A hole that comes out through a sloped or curved face keeps its rim on that face. A mesh with small defects (sliver triangles, an unstitched seam, a flipped face) is accepted when they touch under 2% of its triangles; a hole whose wall, edge or floor touches a defect is skipped.
+
+One printable volume and one instance, up to 500,000 triangles. Threads, tapers, partial circles, holes at an angle to the part's axes, painted models, assemblies, modifiers and nonuniform scaling are outside this beta's scope. Every round opening FitFix leaves alone is listed with its reason.
 
 There is no fixed diameter-change cap. FitFix rejects collapsed/reversed triangles, an expanded outside envelope, or less than **0.25 mm of sampled wall/floor clearance**. These are sampled checks, not a complete self-intersection or strength analysis. Inspect the result and slice before printing.
 

@@ -17,8 +17,8 @@ from xml.etree import ElementTree as ET
 import sys
 import numpy as np
 from core import *
-from fixtures import bracket,chamfered,counterbore,magnet_plate,two_faces
-from io_mesh import export_result
+from fixtures import bracket,chamfered,counterbore,magnet_plate,staggered,two_faces
+from io_mesh import change_summary, export_result
 from calibration import calibration_mesh,profile_updates,atomic_json,validated_fit
 
 
@@ -258,25 +258,128 @@ class GeometryTests(unittest.TestCase):
         self.assertAlmostEqual(bounds['limit_diameter'],limit,delta=.05)
         resize_feature(mesh,q,limit-.05)  # Just inside the reported limit is accepted.
 
-    def test_chamfered_holes_are_reported_as_skipped(self):
+    def test_chamfered_hole_resizes_with_its_chamfer(self):
+        mesh=prepare_mesh(*chamfered())
         skipped=[]
-        found=detect_features(prepare_mesh(*chamfered()),skipped)
+        found=detect_features(mesh,skipped)
+        self.assertEqual(skipped,[])
+        self.assertEqual(len(found),1)
+        q=found[0]
+        self.assertAlmostEqual(fit_radius(q)*2,6.,places=6)
+        self.assertEqual(q['mouth'],(0.,1.))
+        self.assertAlmostEqual(feature_depth(q),8.,places=6)
+        out,report=resize_feature(mesh,q,6.4)
+        self.assertAlmostEqual(report['old_depth'],8.,places=6)
+        # The mouth moves out by the same 0.2 mm, so the chamfer keeps its 45 degrees.
+        mouth=out[q['rim_vertex_ids']]
+        self.assertTrue(np.allclose(np.linalg.norm(mouth[:,:2],axis=1),4.2))
+        self.assertTrue(np.allclose(mouth[:,2],8.))
+        again=detect_features(prepare_mesh(out,mesh['f']))
+        self.assertAlmostEqual(fit_radius(again[0])*2,6.4,places=6)
+        self.assertAlmostEqual(again[0]['mouth'][1],1.,places=6)
+
+    def test_chamfered_pocket_depth_counts_from_the_face(self):
+        mesh=prepare_mesh(*chamfered(floor=3.))
+        q=detect_features(mesh)[0]
+        self.assertEqual(q['floor_end'],'low')
+        self.assertAlmostEqual(feature_depth(q),5.,places=6)
+        out,report=resize_feature(mesh,q,6.,target_depth=4.)
+        self.assertAlmostEqual(report['target_depth'],4.,places=6)
+        self.assertTrue(np.allclose(out[q['floor_vertex_ids'],2],4.))
+
+    def test_bore_ending_on_a_sloped_face_slides_along_it(self):
+        # A wavy chamfer is not a surface of revolution, so its inner edge
+        # stays on the chamfer surface instead of the chamfer moving whole.
+        mesh=prepare_mesh(*chamfered(wave=.3))
+        q=detect_features(mesh)[0]
+        self.assertEqual(q['rim_vertex_ids'].size,0)
+        ring=q['slope_vertex_ids']
+        self.assertEqual(len(ring),48)
+        out,report=resize_feature(mesh,q,6.2)
+        # About a 45-degree cone (the wave tilts it locally): growing the
+        # radius 0.1 mm raises the ring about 0.1 mm.
+        self.assertTrue(np.allclose(out[ring,2]-mesh['v'][ring,2],.1,atol=.04))
+        self.assertTrue(np.allclose(np.linalg.norm(out[ring,:2],axis=1),3.1))
+
+    def test_steep_wavy_flare_is_reported_as_skipped(self):
+        skipped=[]
+        # Nearly parallel to the bore and not revolved: it reads as a tapered wall.
+        found=detect_features(prepare_mesh(*chamfered(wave=.3,flare=.1)),skipped)
         self.assertEqual(found,[])
-        self.assertEqual([s['reason'] for s in skipped],['bevel'])
-        self.assertAlmostEqual(skipped[0]['diameter'],6.,places=6)
+        self.assertEqual([s['reason'] for s in skipped],['uneven'])
         self.assertIn('chamfered',SKIP_REASONS['bevel'])
 
-    def test_open_mesh_is_refused(self):
+    def test_leaning_wall_triangles_on_a_straight_bore_are_found(self):
+        # Every wall vertex is on the cylinder; only the triangulation leans.
+        mesh=prepare_mesh(*staggered())
+        tilt=np.abs(mesh['normals'][:,2])
+        self.assertTrue(np.any((tilt>1e-3)&(tilt<.99)))
+        skipped=[]
+        found=detect_features(mesh,skipped)
+        self.assertEqual(len(found),1)
+        self.assertEqual(skipped,[])
+        q=found[0]
+        self.assertAlmostEqual(fit_radius(q)*2,6.,places=6)
+        self.assertAlmostEqual(q['high']-q['low'],8.,places=6)
+        self.assertIsNone(q['floor_end'])
+        out,report=resize_feature(mesh,q,6.4)
+        # The middle ring moves with the rest of the wall: the bore stays straight.
+        walls=out[q['vertex_ids']]
+        self.assertTrue(np.allclose(np.linalg.norm(walls[:,:2],axis=1),3.2))
+        self.assertLess(report['after_volume'],report['before_volume'])
+        again=detect_features(prepare_mesh(out,mesh['f']))
+        self.assertAlmostEqual(fit_radius(again[0])*2,6.4,places=6)
+
+    def test_tapered_bore_is_reported_not_dropped(self):
+        skipped=[]
+        found=detect_features(prepare_mesh(*staggered(taper=.3)),skipped)
+        self.assertEqual(found,[])
+        self.assertEqual([s['reason'] for s in skipped],['uneven'])
+        self.assertIn('tapered',SKIP_REASONS['uneven'])
+
+    def test_badly_damaged_mesh_is_refused(self):
         v,f=bracket()
-        with self.assertRaisesRegex(FitFixError,'closed, manifold'):prepare_mesh(v,f[:-1])
+        with self.assertRaisesRegex(FitFixError,'closed, manifold'):prepare_mesh(v,f[::3])
+        flipped=f.copy();flipped[::4]=flipped[::4][:,[0,2,1]]
+        with self.assertRaisesRegex(FitFixError,'winding'):prepare_mesh(v,flipped)
+
+    def test_gap_touching_a_hole_skips_only_that_hole(self):
+        v,f=bracket()
+        # The last triangle is on the bottom face, against the bore's lower rim.
+        mesh=prepare_mesh(v,f[:-1])
+        skipped=[]
+        self.assertEqual(detect_features(mesh,skipped),[])
+        self.assertEqual([s['reason'] for s in skipped],['mesh'])
+        self.assertIn('damaged',SKIP_REASONS['mesh'])
+
+    def test_defect_away_from_holes_leaves_them_editable(self):
+        v,f=magnet_plate()
+        clean=detect_features(prepare_mesh(v,f))
+        # Drop the outermost side triangle, far from every opening.
+        centroid_x=v[f].mean(axis=1)[:,0]
+        far=int(np.argmax(centroid_x))
+        mesh=prepare_mesh(v,np.delete(f,far,axis=0))
+        self.assertTrue(mesh['defect'].any())
+        skipped=[]
+        found=detect_features(mesh,skipped)
+        self.assertEqual(len(found),len(clean))
+        self.assertEqual(skipped,[])
+        through=min(found,key=lambda q:q['center'][0])
+        out,report=resize_feature(mesh,through,fit_radius(through)*2+.4)
+        self.assertLess(report['after_volume'],report['before_volume'])
 
     def test_reversed_mesh_is_refused(self):
         v,f=bracket()
         with self.assertRaises(FitFixError):prepare_mesh(v,f[:,[0,2,1]])
 
-    def test_inconsistent_triangle_is_refused(self):
-        v,f=bracket();f[0]=f[0,[0,2,1]]
-        with self.assertRaisesRegex(FitFixError,'winding'):prepare_mesh(v,f)
+    def test_one_flipped_triangle_away_from_the_hole_is_tolerated(self):
+        v,f=magnet_plate()
+        clean=detect_features(prepare_mesh(v,f))
+        far=int(np.argmax(v[f].mean(axis=1)[:,0]))  # On the outer side face.
+        f[far]=f[far,[0,2,1]]
+        mesh=prepare_mesh(v,f)
+        self.assertEqual(int(mesh['defect'].sum()),4)  # It and its three neighbours.
+        self.assertEqual(len(detect_features(mesh)),len(clean))
 
     def test_invalid_changes_are_refused(self):
         mesh,q=self.feature()
@@ -536,6 +639,17 @@ class GeometryTests(unittest.TestCase):
             self.assertTrue(data['unchanged_vertices_exact'])
             other=export_result(folder,'Part <&> "name"',out,mesh['f'],report)
             self.assertNotEqual(paths['3mf'],other['3mf'])
+            # Orca lists the import by file name: it must say what changed.
+            self.assertRegex(Path(paths['stl']).name,r'^Part_name-FitFix-6\.00to6\.40mm-[0-9a-f]{6}\.stl$')
+            named=export_result(folder,'Basev8.stl',out,mesh['f'],report)
+            self.assertTrue(Path(named['stl']).name.startswith('Basev8-FitFix-'))
+
+    def test_change_summary_names_the_change(self):
+        hole=lambda d0,d1,h0=2.5,h1=2.5:{'diameter_before':d0,'diameter_after':d1,'depth_before':h0,'depth_after':h1}
+        self.assertEqual(change_summary({'openings_world_mm':[hole(16.7,16.9)]}),'16.70to16.90mm')
+        self.assertEqual(change_summary({'openings_world_mm':[hole(16.7,16.9)]*2}),'16.70to16.90mm-x2')
+        self.assertEqual(change_summary({'openings_world_mm':[hole(6,6,2,3.2)]}),'depth2.00to3.20mm')
+        self.assertEqual(change_summary({'openings_world_mm':[hole(3.4,3.6),hole(6,6.2)]}),'2holes')
 
     def test_pockets_on_different_faces_can_change_together(self):
         v,f=two_faces()
@@ -958,11 +1072,11 @@ class HostContractTests(unittest.TestCase):
         self.assertAlmostEqual(opening['diameter'],6*math.cos(math.pi/8),places=6)
         self.assertAlmostEqual(opening['corner_diameter'],6.,places=6)
         self.assertEqual(scan['skipped'],[])
-        self.v,self.f=chamfered()
+        self.v,self.f=staggered(taper=.3)
         scan=self.request({'command':'scan','object_id':'7'})
         self.assertEqual(scan['features'],[])
-        self.assertEqual([s['reason'] for s in scan['skipped']],['bevel'])
-        self.assertIn('chamfered',scan['skipped'][0]['text'])
+        self.assertEqual([s['reason'] for s in scan['skipped']],['uneven'])
+        self.assertIn('tapered',scan['skipped'][0]['text'])
 
     def test_closing_panel_drops_inflight_result(self):
         started=threading.Event();release=threading.Event()

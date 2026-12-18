@@ -16,6 +16,9 @@ def view_mesh_payload(mesh, snapshot, features):
     openings = []
     for index, feature in enumerate(features):
         labels[feature['face_ids']] = index
+        rim = feature.get('rim_face_ids')
+        if rim is not None and len(rim):
+            labels[rim] = index
         floors = feature.get('floor_face_ids')
         if floors is not None and len(floors):
             free = labels[floors] < 0

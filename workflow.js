@@ -14,7 +14,9 @@ const LABELS={objects:'Reading the parts on the plate…',scan:'Finding holes…
  coupon_apply:'Saving your fit…',coupon_send:'Sending the fit test…'};
 const SKIP_REASON_LABEL={bevel:'Beveled, countersunk or tapered edge. Choose a straight-sided hole instead.',
  partial:'Slot or partial circle. Choose a complete round hole instead.',
- rim:'The opening does not meet a flat face cleanly. Its edge was left unchanged.'};
+ rim:'The opening does not meet a flat face cleanly. Its edge was left unchanged.',
+ uneven:'Tapered or unevenly round wall. FitFix changes straight, evenly round holes.',
+ mesh:'Damaged mesh beside the hole (a gap, sliver or flipped triangle). Repair the part and scan again.'};
 
 const S={objects:[],objectId:'',parts:{},data:null,chosen:-1,editor:null,plan:new Map(),excluded:new Set(),
  presets:[],clearance:{},offset:0,setup:null,profiles:[],activeProfile:null,coupons:[],activeCoupon:null,newCoupon:false,
@@ -72,13 +74,16 @@ function rangeMm(values){const n=values.filter(v=>v!=null);if(!n.length)return '
 function suggest(f){
  const kind=nuttable(f)?'nut':f.pocket?'magnet':'screw';
  const best=nearestPreset(kind,f);
- if(!best)return {kind:'custom',presetId:'',d:f.diameter,h:f.pocket?f.depth:null};
+ // Only suggest hardware that is about this hole's size. A preset far from it
+ // (an M6 screw for a 16.7 mm opening) would silently shrink or blow out the hole.
+ if(!best||Math.abs(presetSize(best)-f.diameter)>Math.max(.8,f.diameter*.15))
+  return {kind:'custom',presetId:'',d:f.diameter,h:f.pocket?f.depth:null};
  return {kind,presetId:best.id,d:f.diameter,h:f.pocket?f.depth:null};
 }
+function presetSize(p){return p.diameter+clearanceFor(p.kind).diameter+(S.offset||0);}
 function nearestPreset(kind,f){
  const list=S.presets.filter(p=>p.kind===kind);if(!list.length)return null;
- const target=p=>p.diameter+clearanceFor(kind).diameter+(S.offset||0);
- return list.reduce((a,b)=>Math.abs(target(b)-f.diameter)<Math.abs(target(a)-f.diameter)?b:a);
+ return list.reduce((a,b)=>Math.abs(presetSize(b)-f.diameter)<Math.abs(presetSize(a)-f.diameter)?b:a);
 }
 function targetFor(editor,f){
  if(!editor||!f)return null;
@@ -124,7 +129,9 @@ function choose(i){
 }
 function setKind(kind){
  const f=feature();if(!f||!S.editor)return;if(kind==='nut'&&!nuttable(f))return;
- if(kind==='custom'){const t=targetFor(S.editor,f)||{diameter:f.diameter,depth:f.depth};S.editor={kind,presetId:'',d:t.diameter,h:f.pocket?(t.depth??f.depth):null};}
+ if(kind==='custom'){const t=targetFor(S.editor,f)||{diameter:f.diameter};
+  /* Start from the hole's own depth. A suggested preset's pocket depth (a magnet's 2.2 mm) must never carry over silently. */
+  S.editor={kind,presetId:'',d:t.diameter,h:f.pocket?f.depth:null};}
  else{const near=nearestPreset(kind,f);S.editor={kind,presetId:near?near.id:'',d:f.diameter,h:f.pocket?f.depth:null};}
  S.newCoupon=false;S.activeCoupon=null;commit();
 }
@@ -312,7 +319,7 @@ function syncButtons(){
  $('sendModel').hidden=!S.sendAvailable;
  const sent=(S.parts[S.objectId]||{}).sentVersion===S.planVersion;
  $('sendModel').textContent=sent?'Send another copy':'Send to plate';
- $('sendHint').textContent=!S.plan.size?'Pick a hole and a size to make a corrected copy.':sent?'Check the plate before slicing. Move the copy if it overlaps the original.':S.sendAvailable?'Select the destination plate in OrcaSlicer first. Your original part stays unchanged.':'Save the file, then import it with File → Import.';
+ $('sendHint').textContent=!S.plan.size?'Pick a hole and a size to make a corrected copy.':sent?'OrcaSlicer puts the copy in the middle of the bed. Press A to arrange the plate, or remove the original, before slicing. The copy is the one named …-FitFix-… in the object list.':S.sendAvailable?'Select the destination plate in OrcaSlicer first. Your original part stays unchanged.':'Save the file, then import it with File → Import.';
  $('focusHole').disabled=S.chosen<0;$('focusChanged').disabled=S.changedHoles.length<2||!viewer.proposed;$('nextSide').disabled=S.sideCount<2;
  for(const b of $('couponSamples').querySelectorAll('button'))b.disabled=S.busy;
  $('sendCoupon').disabled=S.busy;
@@ -339,7 +346,7 @@ $('fitBadge').onclick=()=>{$('fitTools').open=true;$('fitTools').scrollIntoView(
 $('sendModel').onclick=()=>{if(!S.valid)return;if(S.modelPath)send({command:'send'});else{S.sendAfterExport=true;send({command:'export'});}};
 $('export').onclick=()=>{if(!S.valid)return;S.sendAfterExport=false;send({command:'export'});};
 $('copyPath').onclick=()=>copyText(S.modelPath,$('copyPath'),'Model path copied');
-$('copyProUrl').onclick=()=>copyText('https://pherrite.com/fitfix',$('copyProUrl'),'Link copied');
+$('copyProUrl').onclick=()=>copyText('https://pherrite.com/fitfix/?ref=orca-copy',$('copyProUrl'),'Link copied');
 $('fitModel').onclick=()=>viewer.fitModel();
 $('focusHole').onclick=()=>{if(S.chosen>=0){viewer.select(S.chosen);viewer.focus();$('focusChanged').setAttribute('aria-pressed','false');}};
 $('focusChanged').onclick=showChanged;
@@ -430,14 +437,15 @@ window.orca.onMessage(function(m){
    if(S.sendAfterExport){S.sendAfterExport=false;send({command:'send'});}else status('Copy saved. Import it with File → Import, or use Send to plate.');}
   else if(command==='send'){
    S.parts[S.objectId]={...(S.parts[S.objectId]||{}),sent:true,sentVersion:S.planVersion};
-   status('Sent to OrcaSlicer. Check the selected plate for the corrected copy. Your original part is unchanged.');renderAll();}
+   const sentName=(S.modelPath||'').split(/[\\/]/).pop().replace(/\.3mf$/i,'.stl');
+   status(sentName?`Sent to OrcaSlicer as “${sentName}”. Find that name in the object list: it is the corrected copy. Your original part is unchanged.`:'Sent to OrcaSlicer. Your original part is unchanged.');renderAll();}
   else if(command==='clearance'){S.activeProfile=null;renderProfiles();status(`Clearance saved for ${KIND_LABEL[m.kind].toLowerCase()}s: ${fmt(m.diameter)} mm.`);}
   else if(command==='offset'){S.activeProfile=null;renderProfiles();status(`Printer offset saved: ${fmt(m.diameter_offset)} mm.`);}
   else if(command==='profile_save'||command==='profile_load'){syncFitState(m);if(m.profile){useProfile(m.profile);fillContext(m.profile,true);}
    status(`Fit profile ${command==='profile_load'?'loaded':'saved'}: ${m.profile.printer} · ${m.profile.material}.`);}
   else if(command==='coupon_generate'){syncFitState(m);S.activeCoupon=m.coupon;S.newCoupon=false;$('testFit').open=true;
    status(S.sendAvailable?'Fit test ready. Select a plate in OrcaSlicer and press Send test to plate.':'Fit test ready. Copy its path and import it into OrcaSlicer.');renderAll();}
-  else if(command==='coupon_send'){status('Fit test sent to OrcaSlicer. Print it, try your hardware, then pick the pocket that fit best.');}
+  else if(command==='coupon_send'){status('Fit test sent to OrcaSlicer. Print it, try your hardware, then pick the pocket that fit best.');renderAll();}
   else if(command==='coupon_apply'){syncFitState(m);if(m.profile)useProfile(m.profile);
    const kind=S.activeCoupon?S.activeCoupon.kind:'';S.notice=`Saved: pocket ${m.number} fit best, so ${kind?KIND_LABEL[kind].toLowerCase()+' clearance':'clearance'} is now ${kind?fmt(clearanceFor(kind).diameter):''} mm for ${contextShort()}.`;status(S.notice);
    renderAll();}

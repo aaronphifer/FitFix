@@ -46,7 +46,7 @@ const G={
   });return selected;
  },
  validate(vertices,faces,labels){
-  if(vertices.length%3||faces.length%3||!vertices.length||faces.length/3>150000||labels.length!==faces.length/3)throw Error('Invalid viewer mesh.');
+  if(vertices.length%3||faces.length%3||!vertices.length||faces.length/3>500000||labels.length!==faces.length/3)throw Error('Invalid viewer mesh.');
   for(const x of vertices)if(!Number.isFinite(x))throw Error('Invalid viewer coordinate.');
   for(const i of faces)if(i>=vertices.length/3)throw Error('Invalid viewer triangle.');
  },

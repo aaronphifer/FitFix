@@ -167,10 +167,10 @@ class PageTests(unittest.TestCase):
         self.assertEqual(json.loads((self.storage_root/self.plugin.INTRO_FILE).read_text())['state'],'shown')
 
     def test_skip_and_failure_leave_returning_user_pending(self):
-        from fixtures import chamfered
+        from fixtures import staggered
         self.upgrade()
         page=self.new_page()
-        self.v,self.f=chamfered()
+        self.v,self.f=staggered(taper=.3)
         miss=self.scan(page)
         self.assertTrue(miss['skipped'])
         self.assertFalse(miss.get('show_pro_introduction'))

@@ -149,7 +149,7 @@ table.compare td:not(:first-child){text-align:center;white-space:nowrap}
   <button id="refresh" class="icon" title="Reload the parts on the plate" aria-label="Reload the parts on the plate"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2.5v3h-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
  <div class="views" role="group" aria-label="3D view"><button id="viewOriginal" aria-pressed="true">Original</button><button id="viewCorrected" aria-pressed="false" disabled>Corrected</button><button id="viewCompare" aria-pressed="false" disabled>Before / after</button></div>
  <span class="tag">PUBLIC BETA · @@FITFIX_VERSION@@</span>
- <a id="explorePro" aria-label="Explore FitFix Pro (opens a website)" href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer">
+ <a id="explorePro" aria-label="Explore FitFix Pro (opens a website)" href="https://pherrite.com/fitfix/?ref=orca-toolbar" target="_blank" rel="noopener noreferrer">
   <span>Explore Pro</span>
   <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 11.5l7-7M6 4.5h5.5V10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
  </a>
@@ -161,7 +161,7 @@ table.compare td:not(:first-child){text-align:center;white-space:nowrap}
   <p class="hint">FitFix for OrcaSlicer stays free and open source.</p>
  </div>
  <div class="proActions">
-  <a id="proIntroLink" href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer">Explore FitFix Pro ↗</a>
+  <a id="proIntroLink" href="https://pherrite.com/fitfix/?ref=orca-intro" target="_blank" rel="noopener noreferrer">Explore FitFix Pro ↗</a>
   <span class="proPrice">$19 at launch · One-time purchase</span>
  </div>
  <button id="dismissProIntroduction" class="proClose" aria-label="Dismiss introduction">×</button>
@@ -276,7 +276,8 @@ table.compare td:not(:first-child){text-align:center;white-space:nowrap}
   </details>
   <details><summary>What FitFix can change</summary>
    <p>Straight round holes, through or flat-bottom pockets, that line up with the part's X, Y or Z axis, including coarse 5-sided and up polygons. Sizes are measured across the flats: the largest round part that fits. A 6-sided pocket fits a nut; a screw sets only the diameter and keeps the hole's depth.</p>
-   <p>Not yet: threads, chamfered or countersunk edges, tapers, partial circles, painted or multi-part models, and non-uniform scaling. One printable part and instance, up to 150,000 triangles.</p>
+   <p>A chamfered, countersunk or rounded edge moves out with the hole and keeps its shape; the edge itself is not resized. A hole that comes out through a sloped or curved face keeps its edge on that face. Small mesh flaws elsewhere in the part do not block its holes.</p>
+   <p>Not yet: threads, tapers, partial circles, holes at an angle to the part's axes, painted or multi-part models, and non-uniform scaling. One printable part and instance, up to 500,000 triangles.</p>
    <p>FitFix only moves the hole walls and pocket floors you choose. It refuses a change that would flip a triangle, grow the outside of the part, or leave less than 0.25 mm of sampled wall or floor. That is a sampled check, not a full strength analysis. Inspect the result and slice before printing. Everything runs locally; FitFix never sends print commands.</p>
   </details>
   <details id="license"><summary>About FitFix · Core &amp; Pro</summary>
@@ -292,7 +293,7 @@ table.compare td:not(:first-child){text-align:center;white-space:nowrap}
     <tr><td>Multipart workflows and standalone use</td><td><span aria-hidden="true">—</span><span class="sr">Unavailable</span></td><td><span aria-hidden="true">✓</span><span class="sr">Included</span></td></tr>
    </tbody></table>
    <p class="hint">FitFix Pro · $19 at launch, $29 at v1.0 · Pay once.</p>
-   <p><a id="proUrl" href="https://pherrite.com/fitfix" target="_blank" rel="noopener noreferrer" style="color:var(--pro-ink);word-break:break-all">https://pherrite.com/fitfix</a> · <button id="copyProUrl" class="link">Copy link</button></p>
+   <p><a id="proUrl" href="https://pherrite.com/fitfix/?ref=orca-about" target="_blank" rel="noopener noreferrer" style="color:var(--pro-ink);word-break:break-all">https://pherrite.com/fitfix</a> · <button id="copyProUrl" class="link">Copy link</button></p>
    <p>© 2026 Aaron Phifer · Pherrite Labs · AGPL-3.0-only</p>
    <details><summary>Source and license</summary>
     <p>You may redistribute and modify FitFix under the GNU Affero General Public License, version 3 only. Provided without warranty.</p>

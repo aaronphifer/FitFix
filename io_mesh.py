@@ -44,11 +44,40 @@ def write_3mf(path, vertices, faces, name):
         z.writestr('3D/3dmodel.model', ET.tostring(model, encoding='utf-8', xml_declaration=True))
 
 
+def _mm(value):
+    return f'{float(value):.2f}'
+
+
+def change_summary(report):
+    """A short, file-name-safe note of what changed, such as '16.70to17.00mm-x2'.
+
+    Orca lists an imported model by its file name, so this is how a user
+    tells the corrected copy from the original, even for a 0.2 mm change.
+    """
+    openings = report.get('openings_world_mm')
+    if openings is None:
+        openings = [{'diameter_before': c['old_diameter'], 'diameter_after': c['target_diameter'],
+                     'depth_before': c['old_depth'], 'depth_after': c['target_depth']}
+                    for c in report.get('changes') or ([report] if 'old_diameter' in report else [])]
+    if not openings:
+        return 'copy'
+    kinds = set()
+    for o in openings:
+        if abs(o['diameter_after']-o['diameter_before']) >= .005:
+            kinds.add(f"{_mm(o['diameter_before'])}to{_mm(o['diameter_after'])}mm")
+        else:
+            kinds.add(f"depth{_mm(o['depth_before'])}to{_mm(o['depth_after'])}mm")
+    if len(kinds) > 1:
+        return f'{len(openings)}holes'
+    return kinds.pop()+(f'-x{len(openings)}' if len(openings) > 1 else '')
+
+
 def export_result(folder, name, vertices, faces, report):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
-    slug = re.sub(r'[^a-zA-Z0-9_-]+', '_', name).strip('_')[:55] or 'part'
-    stem = f'{slug}_FitFix_{uuid.uuid4().hex[:10]}'
+    base = re.sub(r'\.(stl|3mf|obj|step|stp|amf)$', '', name.strip(), flags=re.I)
+    slug = re.sub(r'[^a-zA-Z0-9_-]+', '_', base).strip('_')[:40] or 'part'
+    stem = f'{slug}-FitFix-{change_summary(report)}-{uuid.uuid4().hex[:6]}'
     paths = {ext:folder/(stem+'.'+ext) for ext in ['3mf','stl','json']}
     write_3mf(paths['3mf'], vertices, faces, name+' — FitFix copy')
     write_stl(paths['stl'], vertices, faces)

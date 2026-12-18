@@ -8,7 +8,7 @@ License: AGPL-3.0-only, copyright 2026 Aaron Phifer. Hub listing ID: `4887c1c7-4
 | --- | --- |
 | Name | FitFix: Insert & Magnet Hole Fitter |
 | Author | Aaron Phifer |
-| Version | 0.4.2 (local draft) |
+| Version | 0.4.3 (local draft) |
 | License | AGPL-3.0-only |
 | Type | Script |
 | Upload | `dist/fitfix_any.py` |
@@ -18,7 +18,7 @@ License: AGPL-3.0-only, copyright 2026 Aaron Phifer. Hub listing ID: `4887c1c7-4
 | Target | OrcaSlicer 2.5.x (tested on 2.5.2); Send on Windows and Linux |
 | Tags | heat-set inserts, magnets, holes, tolerance, fit, calibration, pockets, utility, nuts, screws |
 
-## Description (0.4.2 draft)
+## Description (0.4.3 draft)
 
 Heat-set inserts too loose? Magnets that won’t press in? FitFix resizes holes and flat-bottom pockets for inserts, magnets, nuts and screws inside OrcaSlicer. Preview the change and send a separate copy to your plate. **FitFix for OrcaSlicer stays free and open source.**
 
@@ -26,7 +26,7 @@ Heat-set inserts too loose? Magnets that won’t press in? FitFix resizes holes 
 
 **FitFix Pro** is an upcoming standalone desktop app for adding and moving holes, editing chamfers and stepped holes, and previewing hardware fit in 3D. Work offline and bring your corrected model into OrcaSlicer, Bambu Studio, PrusaSlicer or Cura. Pay once, $19 at launch or $29 at v1.0.
 
-[Explore FitFix Pro and join the early-access waitlist](https://pherrite.com/fitfix)
+[Explore FitFix Pro and join the early-access waitlist](https://pherrite.com/fitfix/?ref=orca-listing)
 
 ### How to fit a hole
 
@@ -44,8 +44,8 @@ Heat-set inserts too loose? Magnets that won’t press in? FitFix resizes holes 
 ### Good to know
 
 - Tested with OrcaSlicer 2.5.2. Send to plate supports Windows and Linux. On macOS, save the file and import it manually.
-- Use one printable part with one volume and one instance, up to 150,000 triangles. Choose straight holes or flat-bottom pockets aligned with the part’s axes.
-- Threads, chamfers, countersinks, tapers, partial circles, painted or multipart models and nonuniform scaling are outside this beta’s scope.
+- Use one printable part with one volume and one instance, up to 500,000 triangles. Choose straight holes or flat-bottom pockets aligned with the part’s axes. Chamfered, countersunk or rounded edges move with the hole and keep their shape.
+- Threads, tapers, partial circles, angled holes, painted or multipart models and nonuniform scaling are outside this beta’s scope.
 - FitFix checks for at least 0.25 mm of wall and floor at sampled points. Inspect the result and slice before printing. These checks cannot predict strength.
 - Processing runs locally. NumPy is the only dependency. FitFix never sends print commands.
 
@@ -53,9 +53,9 @@ Heat-set inserts too loose? Magnets that won’t press in? FitFix resizes holes 
 
 **Aaron Phifer · [Pherrite Labs](https://pherrite.com) · AGPL-3.0-only**
 
-## Changelog text for 0.4.2
+## Changelog text for 0.4.3
 
-Get started from an empty plate, see how many holes you can edit and expand skipped openings for practical advice. Explore Pro now has a dedicated toolbar link and an optional comparison in About. Upgrading users may see a one-time introduction after a successful scan. FitFix for OrcaSlicer remains free and open source. All geometry and safety checks are unchanged.
+FitFix Pro links now identify which link you used. No personal ID or model data is included. The plugin still works offline, and the links only open when you choose them.
 
 ## Publication checklist
 

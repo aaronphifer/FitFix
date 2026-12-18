@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.3 — Finds more holes
+
+- Finds straight holes whose wall triangles lean, as some CAD exporters write them. Roundness is judged from the wall's vertices.
+- A chamfered, countersunk or rounded edge moves out with the hole and keeps its shape. A pocket's depth counts from the outer face, past the chamfer.
+- A hole that comes out through a sloped or curved face keeps its rim on that face.
+- Small mesh flaws (a sliver triangle, an unstitched seam, a flipped face) only block the holes they touch, instead of the whole part.
+- Parts up to 500,000 triangles. Wall checks on large parts are much faster.
+- Every round opening FitFix leaves alone now has a reason, including tapered or uneven walls and damaged mesh.
+- The corrected copy's file name says what changed, such as `Basev8-FitFix-16.70to16.90mm-x2-3fa2c1.stl`. OrcaSlicer lists it by that name, so the copy is easy to tell from the original even after a 0.2 mm change, and the panel quotes the name after sending.
+- After **Send to plate**, the panel explains that OrcaSlicer puts the copy in the middle of the bed and how to separate it (press A to arrange). Plugins cannot place or move models in OrcaSlicer 2.5.2.
+- The suggested hardware is only offered when it is about the hole's size. A large opening is no longer suggested as the biggest screw; it starts as Custom at its own size.
+- The toolbar, introduction, About and copied links identify their placement with a fixed label. No installation ID, user ID or model data is included. No background requests or new prompts.
+
 ## 0.4.2 — Finding holes and getting started
 
 - The empty plate now explains how to load a part and includes **Reload parts**.

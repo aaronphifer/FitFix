@@ -19,8 +19,9 @@ parser.add_argument('--magnet',action='store_true')
 parser.add_argument('--sides',action='store_true')
 parser.add_argument('--coarse',action='store_true',help='8-sided through hole, like a low-resolution STL export')
 parser.add_argument('--hex',action='store_true',help='M3 nut trap: 6-sided pocket, 5.5 mm across flats')
-parser.add_argument('--chamfer',action='store_true',help='Chamfered hole that FitFix skips with a reason')
+parser.add_argument('--chamfer',action='store_true',help='Tapered hole that FitFix skips with a reason')
 parser.add_argument('--mock-send','--mock-windows-send',dest='mock_send',action='store_true',help='Show and test Send using a stub; never sends to a real application')
+parser.add_argument('--stl',help='Use this STL file as the part (binary or ASCII)')
 parser.add_argument('--empty',action='store_true',help='Show an empty plate')
 parser.add_argument('--oversize',action='store_true',help='Show an unsupported part')
 history=parser.add_mutually_exclusive_group()
@@ -57,8 +58,20 @@ if args.hex:
     from fixtures import bracket
     host.v,host.f=bracket(hole=5.5/math.cos(math.pi/6),segments=6,pocket=True,floor=5.);host.obj.name='M3 nut trap'
 if args.chamfer:
-    from fixtures import chamfered
-    host.v,host.f=chamfered();host.obj.name='Chamfered hole'
+    from fixtures import staggered
+    host.v,host.f=staggered(taper=.3);host.obj.name='Tapered hole'
+if args.stl:
+    import re
+    import numpy as np
+    data=Path(args.stl).read_bytes()
+    count=int.from_bytes(data[80:84],'little') if len(data)>=84 else 0
+    if count and len(data)==84+50*count:
+        records=np.frombuffer(data,dtype=np.dtype([('n','<f4',3),('v','<f4',(3,3)),('a','<u2')]),count=count,offset=84)
+        tri=np.array(records['v'],dtype=np.float64)
+    else:
+        tri=np.array(re.findall(r'vertex\s+(\S+)\s+(\S+)\s+(\S+)',data.decode('utf-8','replace')),dtype=np.float64).reshape(-1,3,3)
+    host.v,inverse=np.unique(tri.reshape(-1,3),axis=0,return_inverse=True)
+    host.f=inverse.reshape(-1,3);host.obj.name=Path(args.stl).stem
 if args.mock_send:
     plugin.open_send_channel=lambda:None
     plugin.send_model_to_this_orca=lambda path,channel=None:{'requested':True,'mock':True}
