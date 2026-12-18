@@ -8,9 +8,9 @@ Make hardware fit on the first print. FitFix resizes round holes and flat-bottom
 
 [Subscribe on the Orca Plugin Hub](https://cloud.orcaslicer.com/p/496ca816cf1f) · [FitFix Pro early-access waitlist](https://pherrite.com/fitfix) · [Download the beta](https://github.com/pherritelabs/FitFix/releases) · [Report a bug](https://github.com/pherritelabs/FitFix/issues)
 
-![Actual test-fixture geometry before and after a pocket resize](assets/fitfix-comparison.png)
+![The FitFix 0.4.3 panel resizing a 13 mm cable opening in an enclosure, shown before and after](assets/fitfix-panel.png)
 
-These illustrations show generated test geometry, not OrcaSlicer screenshots or a physical fit test. See the [demonstration guide](docs/DEMO.md) for sample files and a repeatable walkthrough.
+The FitFix 0.4.3 panel resizing a 13 mm cable opening from 13.00 to 14.00 mm. It was captured from the same panel code running in the local test harness, not an OrcaSlicer window, and no physical fit test was performed. See the [demonstration guide](docs/DEMO.md) for sample files, generated before/after geometry and a repeatable walkthrough.
 
 ## What it does
 
